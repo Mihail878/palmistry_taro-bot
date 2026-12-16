@@ -7,6 +7,7 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage
 from aiogram.types import BotCommand
@@ -100,17 +101,31 @@ async def run() -> None:
         session_factory, TelegramChannelProvider(bot), settings
     )
 
-    me = await bot.get_me()
-    logger.info("bot_starting", username=me.username, id=me.id)
-    await set_commands(bot)
-    collector.start()
-
     try:
+        try:
+            me = await bot.get_me()
+        except TelegramUnauthorizedError:
+            logger.error(
+                "bot_token_rejected",
+                hint="Telegram отклонил BOT_TOKEN. Проверьте значение в .env "
+                "или получите новый токен у @BotFather.",
+            )
+            return
+        except TelegramNetworkError as exc:
+            logger.error(
+                "telegram_unreachable",
+                error=str(exc),
+                hint="Нет сети до api.telegram.org. Проверьте доступ в интернет, "
+                "DNS и настройки прокси.",
+            )
+            return
+
+        logger.info("bot_starting", username=me.username, id=me.id)
+        await set_commands(bot)
+        collector.start()
+
         await bot.delete_webhook(drop_pending_updates=False)
-        await dp.start_polling(
-            bot,
-            allowed_updates=dp.resolve_used_update_types(),
-        )
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         await collector.stop()
         await bot.session.close()
