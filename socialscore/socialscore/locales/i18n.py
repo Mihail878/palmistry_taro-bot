@@ -38,8 +38,34 @@ class Translator:
     def __call__(self, key: str, **kwargs: object) -> str:
         return t(key, self.locale, **kwargs)
 
+    def plural(self, key: str, count: int) -> str:
+        """Форма слова по числу: «1 подписчик», «2 подписчика», «18 420 подписчиков».
+
+        Формы хранятся в каталоге через вертикальную черту. Без этого
+        русский текст сразу выдаёт машинный перевод.
+        """
+        forms = t(key, self.locale).split("|")
+        if len(forms) < 3:
+            forms = (forms + forms + forms)[:3]
+        return forms[plural_index(count, self.locale)]
+
     def other_locale(self) -> str:
         return "en" if self.locale == "ru" else "ru"
+
+
+def plural_index(count: int, locale: str) -> int:
+    """0 — единственное, 1 — «два-четыре», 2 — множественное."""
+    if locale != "ru":
+        return 0 if abs(count) == 1 else 1
+    tail = abs(int(count)) % 100
+    if 11 <= tail <= 14:
+        return 2
+    tail %= 10
+    if tail == 1:
+        return 0
+    if 2 <= tail <= 4:
+        return 1
+    return 2
 
 
 def catalog(locale: str) -> dict[str, str]:

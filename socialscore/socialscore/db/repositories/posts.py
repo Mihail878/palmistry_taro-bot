@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -103,7 +103,7 @@ class PostRepository:
 
     async def daily_counts(
         self, account_id: int, *, days: int
-    ) -> list[tuple[datetime, int]]:
+    ) -> list[tuple[date, int]]:
         """Число постов по дням — для графика активности."""
         since = utcnow() - timedelta(days=days)
         day = sa.func.date(Post.published_at)
@@ -113,4 +113,27 @@ class PostRepository:
             .group_by(day)
             .order_by(day)
         )
-        return [(row[0], int(row[1])) for row in result.all()]
+        return [(_as_date(row[0]), int(row[1])) for row in result.all()]
+
+    async def daily_reactions(
+        self, account_id: int, *, days: int
+    ) -> list[tuple[date, int]]:
+        """Сумма реакций по дням публикации — для выгрузки отчёта."""
+        since = utcnow() - timedelta(days=days)
+        day = sa.func.date(Post.published_at)
+        result = await self.session.execute(
+            sa.select(day, sa.func.coalesce(sa.func.sum(Post.reactions_total), 0))
+            .where(Post.account_id == account_id, Post.published_at >= since)
+            .group_by(day)
+            .order_by(day)
+        )
+        return [(_as_date(row[0]), int(row[1])) for row in result.all()]
+
+
+def _as_date(value: object) -> date:
+    """SQLite отдаёт результат ``date()`` строкой, PostgreSQL — датой."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()

@@ -20,7 +20,14 @@ from socialscore.core.security import (
     constant_time_equals,
     webhook_secret_from_token,
 )
-from socialscore.db.models import ConnectedAccount, Plan, Platform, User
+from socialscore.db.models import (
+    ConnectedAccount,
+    Plan,
+    Platform,
+    Subscription,
+    SubscriptionStatus,
+    User,
+)
 from socialscore.db.repositories import SnapshotRepository, SubscriptionRepository
 from socialscore.payments import PaymentService, limits_for
 from socialscore.services import SnapshotCollector
@@ -259,3 +266,117 @@ async def test_gauge_handles_edges() -> None:
             score, tier_key="beginner", title="t", subtitle="s", max_possible=None
         )
         assert png.startswith(PNG_MAGIC)
+
+
+# ── рассылка уведомлений ───────────────────────────────────────────
+class _RecordingBot:
+    """Запоминает, что и кому отправили, вместо похода в Telegram."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[int, str]] = []
+
+    async def send_message(self, chat_id: int, text: str, **_: object) -> None:
+        self.sent.append((chat_id, text))
+
+
+async def _seed_pro_user(factory, *, notifications: bool = True) -> tuple[int, int]:
+    async with factory() as db:
+        user = User(telegram_id=555, locale="ru", notifications_enabled=notifications)
+        db.add(user)
+        await db.flush()
+        db.add(
+            Subscription(
+                user_id=user.id,
+                plan=Plan.PRO,
+                status=SubscriptionStatus.ACTIVE,
+                starts_at=datetime.now(UTC) - timedelta(days=1),
+                expires_at=datetime.now(UTC) + timedelta(days=100),
+            )
+        )
+        account = ConnectedAccount(
+            user_id=user.id,
+            platform=Platform.TELEGRAM,
+            external_id="-1001234567890",
+            title="Демо",
+            bot_is_admin=True,
+            connected_at=datetime.now(UTC) - timedelta(days=10),
+        )
+        db.add(account)
+        await db.flush()
+        snapshots = SnapshotRepository(db)
+        await snapshots.add(
+            account.id,
+            subscribers=10_000,
+            taken_at=datetime.now(UTC) - timedelta(days=1, hours=1),
+        )
+        await db.commit()
+        return user.id, account.id
+
+
+async def test_pro_user_is_told_about_a_spike(
+    session_factory, settings: Settings
+) -> None:
+    await _seed_pro_user(session_factory)
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    bot = _RecordingBot()
+
+    await collector.run_once()  # фейковый провайдер отдаёт 12 000 против 10 000
+    sent = await collector.notify_once(bot)
+
+    assert sent == 1
+    chat_id, text = bot.sent[0]
+    assert chat_id == 555
+    assert "+2" in text and "12" in text
+
+
+async def test_alert_is_not_repeated_on_the_next_pass(
+    session_factory, settings: Settings
+) -> None:
+    await _seed_pro_user(session_factory)
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    bot = _RecordingBot()
+
+    await collector.run_once()
+    assert await collector.notify_once(bot) == 1
+    assert await collector.notify_once(bot) == 0, "то же событие — второй раз молчим"
+    assert len(bot.sent) == 1
+
+
+async def test_free_user_gets_no_alerts(session_factory, settings: Settings) -> None:
+    """Уведомления входят в PRO; бесплатному тарифу бот не пишет."""
+    async with session_factory() as db:
+        user = User(telegram_id=556, locale="ru", notifications_enabled=True)
+        db.add(user)
+        await db.flush()
+        account = ConnectedAccount(
+            user_id=user.id,
+            platform=Platform.TELEGRAM,
+            external_id="-1001234567890",
+            title="Демо",
+            bot_is_admin=True,
+            connected_at=datetime.now(UTC) - timedelta(days=10),
+        )
+        db.add(account)
+        await db.flush()
+        await SnapshotRepository(db).add(
+            account.id,
+            subscribers=10_000,
+            taken_at=datetime.now(UTC) - timedelta(days=1, hours=1),
+        )
+        await db.commit()
+
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    bot = _RecordingBot()
+    await collector.run_once()
+    assert await collector.notify_once(bot) == 0
+    assert bot.sent == []
+
+
+async def test_disabled_notifications_are_respected(
+    session_factory, settings: Settings
+) -> None:
+    await _seed_pro_user(session_factory, notifications=False)
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    bot = _RecordingBot()
+    await collector.run_once()
+    assert await collector.notify_once(bot) == 0

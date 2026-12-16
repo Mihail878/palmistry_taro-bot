@@ -24,9 +24,9 @@ MESSAGES: dict[str, str] = {
     "menu.title": (
         "<b>SocialScore</b>\n"
         "<i>Telegram analytics inside Telegram</i>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "👋 {name}, pick a section.\n\n"
-        "Plan: <b>{plan}</b> · Channels: <b>{channels}</b>"
+        "\n"
+        "{name}, pick a section.\n"
+        "{plan} plan · {channels} channels"
     ),
     "menu.channels": "📊 Channel analytics",
     "menu.profile": "👤 Profile analysis",
@@ -44,77 +44,42 @@ MESSAGES: dict[str, str] = {
     "start.greeting": (
         "<b>SocialScore</b>\n"
         "<i>Telegram analytics inside Telegram</i>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Hello, {name}.\n\n"
-        "What this bot does:\n"
-        "• statistics for your channels and how they change;\n"
-        "• a breakdown of your profile: appearance, gifts, Premium;\n"
-        "• a SocialScore rating from 0 to 1000;\n"
-        "• side-by-side channel comparison.\n\n"
-        "Every number comes from the official Telegram Bot API. "
-        "When the API does not expose a metric, the bot says so "
-        "instead of inventing a plausible number."
+        "\n"
+        "Hello, {name}.\n"
+        "\n"
+        "The bot tracks your channels and how they change, reads your profile — styling, gifts, Premium — and folds it all into a SocialScore from 0 to 1000. Channels can be compared with each other.\n"
+        "\n"
+        "Every number comes from the official Telegram Bot API. When the API has no such metric, the bot says so instead of drawing a plausible figure."
     ),
     "start.added": "Profile created. Welcome.",
 
     # ── channels ─────────────────────────────────────────────────────
     "channels.title": "📊 <b>Channel analytics</b>",
     "channels.empty": (
-        "📊 <b>Channel analytics</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "No channels connected yet.\n\n"
-        "To read statistics the bot has to be an administrator "
-        "of your channel."
+        "<b>Channel analytics</b>\n"
+        "\n"
+        "No channels connected yet.\n"
+        "Add the bot as an administrator of your channel so it can see the numbers."
     ),
-    "channels.list": "📊 <b>Your channels</b>\n━━━━━━━━━━━━━━━━━━━━",
+    "channels.list": "<b>Your channels</b>",
     "channels.add": "➕ Connect a channel",
     "channels.add_prompt": (
         "<b>Connecting a channel</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "1️⃣ Add <b>{bot}</b> to the channel as an administrator.\n"
-        "   Administrator status is what matters: without it Telegram\n"
-        "   delivers neither posts nor reaction counters to the bot.\n"
-        "   Any single right will do; “Post messages” is the usual pick.\n\n"
-        "2️⃣ Send the channel <b>@username</b>, a t.me link,\n"
-        "   or simply forward any post from the channel.\n\n"
-        "<i>Private channels without a @username can only be connected "
-        "by forwarding a post: Bot API cannot resolve invite links.</i>"
+        "\n"
+        "Add {bot} to the channel as an administrator. The status itself is what matters: without it Telegram sends the bot neither posts nor reaction counters. Any single right is enough — usually “Post messages”.\n"
+        "\n"
+        "Then send the channel @username or a t.me link here, or just forward any post.\n"
+        "\n"
+        "<i>A private channel without a @username can only be connected by forwarding a post: the Bot API does not resolve invite links.</i>"
     ),
     "channels.checking": "⏳ Checking access and rights…",
-    "channels.connected": (
-        "✅ <b>Channel connected</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{title}\n"
-        "Subscribers right now: <b>{subscribers}</b>\n\n"
-        "From now on the bot takes snapshots and computes trends. "
-        "The first growth figure appears after the second snapshot "
-        "(in about {interval} min)."
-    ),
     "channels.already": "This channel is already connected.",
     "channels.limit": (
         "The <b>{plan}</b> plan allows <b>{limit}</b> channel(s).\n"
         "Disconnect one or upgrade to PRO."
     ),
-    "channels.detail": (
-        "📊 <b>{title}</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{username_line}"
-        "👥 Subscribers: <b>{subscribers}</b>\n"
-        "{growth_block}\n"
-        "📝 Posts (seen by bot): <b>{posts}</b>\n"
-        "❤️ Reactions total: <b>{reactions}</b>\n"
-        "📣 Avg reactions per post: {avg_reactions}\n"
-        "⚡️ Engagement: {engagement}\n"
-        "👁 Views: {views}\n"
-        "🔁 Forwards: {forwards}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "🏆 SocialScore: <b>{score}</b> / 1000 · {tier}\n"
-        "{quality_line}"
-    ),
-    "channels.username_line": "🔗 @{username}\n",
-    "channels.growth_line": "📈 Growth over {days}d: <b>{absolute}</b> ({percent})",
-    "channels.growth_pending": "📈 Growth over {days}d: <i>collecting history</i>",
-    "channels.quality_line": "<i>Metrics measured: {percent}% · current ceiling: {max} pts</i>",
+    "channels.growth_pending": "Growth appears after the second snapshot, in about {interval} min.",
+    "channels.quality_line": "{percent}% of metrics measured, ceiling {max} for now",
     "channels.chart_subs": "📈 Subscribers chart",
     "channels.chart_posts": "📊 Activity chart",
     "channels.top_posts": "🔥 Top posts",
@@ -129,8 +94,11 @@ MESSAGES: dict[str, str] = {
         "The bot has not seen a single post in this channel yet.\n"
         "Telegram only delivers posts published after the bot became an admin."
     ),
-    "channels.top_posts_title": "🔥 <b>Top posts by reactions</b>\n━━━━━━━━━━━━━━━━━━━━",
-    "channels.post_line": "{index}. {date} · ❤️ {reactions}\n<i>{preview}</i>",
+    "channels.top_posts_title": "<b>Top posts by reactions</b>",
+    "channels.post_line": (
+        "{index}. {date} · {reactions}\n"
+        "<i>{preview}</i>"
+    ),
     "channels.not_enough_for_chart": (
         "A chart needs at least 2 snapshots.\n"
         "Right now there are <b>{points}</b>. Next snapshot in about {interval} min."
@@ -139,48 +107,18 @@ MESSAGES: dict[str, str] = {
     # ── profile ──────────────────────────────────────────────────────
     "profile.title": "👤 <b>Profile analysis</b>",
     "profile.intro": (
-        "👤 <b>Profile analysis</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "The bot reads profiles through the official Bot API.\n\n"
-        "Available for analysis:\n"
-        "• <b>your own profile</b> — you have already messaged the bot;\n"
-        "• <b>the author of a forwarded message</b> — if they have not "
-        "hidden the link to their account in privacy settings.\n\n"
-        "An arbitrary person cannot be looked up by @username: Bot API "
-        "returns nothing about users who never contacted the bot. "
-        "That is a platform limit, not a limit of this bot."
+        "<b>Profile analysis</b>\n"
+        "\n"
+        "The bot reads profiles through the official Bot API.\n"
+        "\n"
+        "It can analyse <b>your own profile</b> — you have already written to the bot — and <b>the author of a forwarded message</b>, unless they hid the link to their account in privacy settings.\n"
+        "\n"
+        "An arbitrary profile by @username is not available: the Bot API does not return data about people who never contacted the bot. That is a platform limit."
     ),
     "profile.analyze_me": "🔍 Analyse my profile",
     "profile.forward_hint": "📩 Or forward a message from the person here.",
-    "profile.card": (
-        "👤 <b>{name}</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{username_line}"
-        "💎 Premium: {premium}\n"
-        "🖼 Profile photo: {photo}\n"
-        "📝 Bio: {bio}\n"
-        "🎂 Birthday: {birthdate}\n"
-        "🎨 Appearance: {appearance}\n"
-        "📣 Personal channel: {personal_channel}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "🎁 <b>Gifts</b>\n"
-        "{gifts_block}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{telegram_rating_block}"
-        "🏆 Profile SocialScore: <b>{score}</b> / 1000 · {tier}\n"
-        "{quality_line}"
-    ),
     "profile.gifts_none": "No gifts on the profile, or they are hidden by settings.",
-    "profile.gifts_block": (
-        "Total: <b>{total}</b> · collectible: <b>{unique}</b>\n"
-        "Regular: <b>{regular}</b> · worth ≈ <b>{stars}</b> ⭐\n"
-        "{rarest_line}"
-    ),
-    "profile.gifts_rarest": "Rarest: <b>{name}</b> ({rarity} per 1000)",
-    "profile.telegram_rating": (
-        "⭐ Official Telegram rating: <b>{rating}</b> (level {level})\n"
-        "<i>This is Telegram's own Stars-spending metric, not our score.</i>\n"
-    ),
+    "profile.gifts_rarest": "Rarest — <b>{name}</b>, {rarity} per 1000",
     "profile.forwarded_hidden": (
         "The author of this message hides the link to their account in "
         "privacy settings. The profile cannot be analysed — that is "
@@ -190,33 +128,26 @@ MESSAGES: dict[str, str] = {
         "This is a forwarded channel post, not a personal message.\n"
         "Channels live in “📊 Channel analytics”."
     ),
-    "profile.appearance_rich": "customised ({count} of {total})",
-    "profile.appearance_plain": "default",
 
     # ── rating ───────────────────────────────────────────────────────
     "rating.title": "🏆 <b>My rating</b>",
     "rating.intro": (
-        "🏆 <b>SocialScore</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "A 0–1000 score built from the metrics we can actually measure.\n\n"
+        "<b>SocialScore</b>\n"
+        "\n"
+        "A 0–1000 score built from the metrics that could actually be measured.\n"
+        "\n"
         "<b>Tiers</b>\n"
-        "🌱 Beginner — 0–199\n"
-        "🔹 Amateur — 200–399\n"
-        "🔷 Advanced — 400–599\n"
-        "💠 Pro — 600–799\n"
-        "👑 Elite — 800–949\n"
-        "🏆 Legend — 950–1000\n\n"
-        "<i>This is SocialScore's own assessment, not an official "
-        "Telegram rating.</i>"
+        "🌱 Beginner 0–199   🔹 Amateur 200–399\n"
+        "🔷 Advanced 400–599   💠 Pro 600–799\n"
+        "👑 Elite 800–949   🏆 Legend 950–1000\n"
+        "\n"
+        "<i>This is SocialScore's own estimate, not an official Telegram rating.</i>"
     ),
     "rating.my_profile": "👤 Profile rating",
     "rating.my_channels": "📊 Channel ratings",
-    "rating.breakdown_title": "📐 <b>How it adds up</b>",
-    "rating.component_line": "{status} {name}: <b>{points}</b> / {weight}",
-    "rating.component_missing": "{status} {name}: <i>no data</i>",
+    "rating.breakdown_title": "<b>How {score} adds up</b>",
     "rating.preliminary": (
-        "⚠️ <b>Preliminary score.</b> {percent}% of metrics measured.\n"
-        "The longer the bot observes the channel, the more accurate it gets."
+        "<i>Preliminary: {percent}% of metrics measured. The longer the bot watches the channel, the more accurate it gets.</i>"
     ),
     "rating.explain": "📐 How it is calculated",
     "rating.no_subject": "Nothing to score yet: connect a channel or analyse your profile.",
@@ -224,50 +155,33 @@ MESSAGES: dict[str, str] = {
     # ── comparison ───────────────────────────────────────────────────
     "compare.title": "⚖️ <b>Compare channels</b>",
     "compare.need_two": (
-        "⚖️ <b>Compare channels</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "At least two connected channels are required.\n"
-        "Connected right now: <b>{count}</b>."
+        "<b>Channel comparison</b>\n"
+        "\n"
+        "At least two connected channels are needed; you have {count}."
     ),
     "compare.pick_first": "Pick the first channel:",
     "compare.pick_second": "Now the second channel:",
     "compare.same_channel": "Pick two different channels.",
-    "compare.result": (
-        "⚖️ <b>Comparison</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "🅰️ {left}\n"
-        "🅱️ {right}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{rows}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "{verdict}"
-    ),
-    "compare.row": "{icon} {name}\n   🅰️ {left}  ·  🅱️ {right}",
-    "compare.verdict_left": "🏆 Ahead: <b>{name}</b>",
-    "compare.verdict_right": "🏆 Ahead: <b>{name}</b>",
+    "compare.verdict_left": "<b>{name}</b> leads",
+    "compare.verdict_right": "<b>{name}</b> leads",
     "compare.chart_title": "Comparison: % of the leader per metric",
-    "compare.verdict_tie": "🤝 Tie on SocialScore.",
+    "compare.verdict_tie": "A tie on SocialScore.",
     "compare.pro_only": (
-        "⚖️ Channel comparison is part of <b>PRO</b>.\n"
-        "The free plan allows one channel — there is nothing to compare."
+        "Channel comparison is part of <b>PRO</b>.\n"
+        "The free plan allows one channel — there is nothing to compare it with."
     ),
 
     # ── history ──────────────────────────────────────────────────────
     "history.title": "📈 <b>Stats history</b>",
     "history.pick_channel": "Pick a channel:",
-    "history.limited": (
-        "<i>{plan} plan: history for the last {days}d. "
-        "PRO keeps {pro_days}d.</i>"
-    ),
+    "history.limited": "<i>{plan} plan: {days} days of history. PRO keeps {pro_days}.</i>",
     "history.summary": (
-        "📈 <b>{title}</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Snapshots stored: <b>{snapshots}</b>\n"
-        "Observed since: <b>{since}</b>\n"
+        "<b>{title}</b>\n"
+        "{snapshots} · watching since {since}\n"
+        "\n"
         "{rows}\n"
         "{limit_note}"
     ),
-    "history.row": "• {period}: {value}",
     "history.period_7": "7 days",
     "history.period_30": "30 days",
     "history.period_90": "90 days",
@@ -279,21 +193,18 @@ MESSAGES: dict[str, str] = {
     # ── PRO ──────────────────────────────────────────────────────────
     "pro.title": "⭐ <b>PRO</b>",
     "pro.card": (
-        "⭐ <b>SocialScore PRO</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>SocialScore PRO</b>\n"
+        "\n"
         "Your plan: <b>{plan}</b>\n"
         "{expires_line}\n"
         "<b>Free</b>\n"
-        "• 1 channel\n"
-        "• basic statistics and rating\n"
-        "• {free_days}d history\n\n"
+        "One channel, basic statistics and rating, {free_days} days of history.\n"
+        "\n"
         "<b>PRO</b>\n"
-        "• up to {pro_channels} channels\n"
-        "• {pro_days}d history\n"
-        "• channel comparison\n"
-        "• activity charts and full rating breakdown\n"
-        "• report export\n"
-        "• alerts on sharp changes"
+        "Up to {pro_channels} channels, {pro_days} days of history.\n"
+        "Channel comparison and the posting-activity chart.\n"
+        "CSV report export.\n"
+        "Alerts when subscribers or the rating tier move sharply."
     ),
     "pro.expires": "Valid until: <b>{date}</b>\n",
     "pro.no_expiry": "",
@@ -309,17 +220,17 @@ MESSAGES: dict[str, str] = {
     ),
     "pro.already": "PRO is already active on your account.",
     "pro.activated": (
-        "✅ <b>PRO activated</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Valid until: <b>{date}</b>.\n"
-        "Channel comparison, extended history and activity charts are unlocked."
+        "<b>PRO activated</b>\n"
+        "\n"
+        "Valid until {date}.\n"
+        "Channel comparison, long history, the activity chart, CSV export and alerts are unlocked."
     ),
     "pro.feature_locked": "This feature is part of PRO.",
 
     # ── settings ─────────────────────────────────────────────────────
     "settings.title": (
-        "⚙️ <b>Settings</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>Settings</b>\n"
+        "\n"
         "Language: <b>{language}</b>\n"
         "Alerts: <b>{notifications}</b>\n"
         "Channels connected: <b>{channels}</b>"
@@ -331,18 +242,12 @@ MESSAGES: dict[str, str] = {
     "settings.language_saved": "Language switched to English.",
     "settings.data": "🗄 My data",
     "settings.data_card": (
-        "🗄 <b>My data</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "What the bot stores:\n"
-        "• your Telegram ID, name and username;\n"
-        "• the list of connected channels;\n"
-        "• statistics snapshots of those channels;\n"
-        "• channel posts the bot saw as an administrator;\n"
-        "• computed ratings.\n\n"
-        "What the bot does <b>not</b> store or ask for:\n"
-        "• passwords, login codes, 2FA;\n"
-        "• your chats or private messages;\n"
-        "• data about people who never contacted the bot.\n\n"
+        "<b>My data</b>\n"
+        "\n"
+        "The bot stores your Telegram ID, name and username, the list of connected channels, their statistics snapshots, the posts it saw as an administrator, and the ratings it computed.\n"
+        "\n"
+        "The bot does <b>not</b> store or ask for passwords, login codes or 2FA, does not read your chats, and collects nothing about people who never contacted it.\n"
+        "\n"
         "Delete everything with the button below."
     ),
     "settings.delete": "🗑 Delete my data",
@@ -354,36 +259,55 @@ MESSAGES: dict[str, str] = {
 
     # ── help ─────────────────────────────────────────────────────────
     "help.card": (
-        "❓ <b>Help</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>Help</b>\n"
+        "\n"
         "<b>Connecting a channel</b>\n"
-        "1. Add the bot as an administrator of the channel.\n"
-        "2. Send the channel @username or forward any post.\n\n"
+        "Add the bot as an administrator of the channel, then send its @username here or forward any post.\n"
+        "\n"
         "<b>Why there are no views</b>\n"
-        "The Telegram Bot API does not expose post views — the field "
-        "does not exist in the API. The numbers from the in-app "
-        "“Statistics” screen come through MTProto on behalf of an "
-        "administrator user, not a bot. See the button below.\n\n"
+        "The Bot API has no field for post views. The numbers on the in-app “Statistics” screen come through MTProto on behalf of an administrator user, not a bot. See the button below.\n"
+        "\n"
         "<b>Why statistics start from zero</b>\n"
-        "The bot cannot read a channel's past: Telegram only delivers "
-        "posts published after it became an administrator. Trends are "
-        "built from snapshots the bot takes itself.\n\n"
+        "A channel's past is out of reach: Telegram only delivers posts published after the bot became an administrator. Trends are built from snapshots the bot takes itself.\n"
+        "\n"
         "<b>Commands</b>\n"
-        "/start — menu\n"
-        "/menu — menu\n"
+        "/start and /menu — menu\n"
         "/help — this page\n"
-        "/privacy — what the bot stores"
+        "/privacy — what is stored"
     ),
     "help.limits": "📋 What the API exposes",
     "help.limits_card": (
-        "📋 <b>Available metrics</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>Available metrics</b>\n"
+        "\n"
         "{rows}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<i>This list follows the official Telegram Bot API and "
-        "changes together with it.</i>"
+        "\n"
+        "<i>This list follows the official Telegram Bot API and changes together with it.</i>"
     ),
     "help.limits_row": "{icon} {name} — {source}",
+    "help.section_channel": "📊 <b>Channel</b>",
+    "help.section_profile": "👤 <b>Profile</b>",
+
+    # ── alerts ─────────────────────────────────────────────────
+    "alert.growth_spike": (
+        "📈 <b>{title}</b>\n"
+        "+{delta} subscribers in a day ({percent}). Now {subscribers}."
+    ),
+    "alert.growth_drop": (
+        "📉 <b>{title}</b>\n"
+        "{delta} subscribers in a day ({percent}). Now {subscribers}."
+    ),
+    "alert.rating_up": (
+        "🏆 <b>{title}</b>\n"
+        "SocialScore rose to {score} — {tier} tier (was {was})."
+    ),
+    "alert.rating_down": (
+        "🔻 <b>{title}</b>\n"
+        "SocialScore fell to {score} — {tier} tier (was {was})."
+    ),
+    "alert.subscription_expiring": (
+        "⭐ PRO ends in {days} days.\n"
+        "Free limits apply after that; your data stays."
+    ),
 
     # ── metric names ─────────────────────────────────────────────────
     "cap.subscribers": "Subscribers",
@@ -400,6 +324,7 @@ MESSAGES: dict[str, str] = {
     "cap.birthdate": "Birthday",
     "cap.appearance": "Profile appearance",
     "cap.gifts": "Gifts",
+    "cap.rating": "SocialScore",
     "cap.telegram_rating": "Telegram rating",
     "cap.third_party_lookup": "Someone else's profile",
     "cap.audience": "Audience",
@@ -506,4 +431,58 @@ MESSAGES: dict[str, str] = {
     "error.forward_no_user": (
         "The forwarded message carries no information about its author."
     ),
+
+    # ── plural forms ─────────────────────────────────────────────
+    "plural.subscribers": "subscriber|subscribers|subscribers",
+    "plural.posts": "post|posts|posts",
+    "plural.reactions": "reaction|reactions|reactions",
+    "plural.days": "day|days|days",
+    "plural.snapshots": "snapshot|snapshots|snapshots",
+    "plural.channels": "channel|channels|channels",
+    "plural.gifts": "gift|gifts|gifts",
+    "channels.observed_since": "watching since {date}",
+    "channels.growth_for": "{value} in {period}",
+    "channels.per_post": "{value} per post",
+    "channels.engagement_label": "engagement {value}",
+    "channels.reactions_pending": "Reactions start counting from the first new post.",
+    "channels.no_views_line": "The Bot API exposes no views and no forwards.",
+    "channels.score_line": "{score} of 1000 · {tier}",
+    "channels.connected": (
+        "<b>{title}</b> is connected.\n"
+        "\n"
+        "Currently {subscribers}.\n"
+        "Snapshots run every {interval} min; growth shows up after the second one."
+    ),
+    "rating.missing_hint": "A dash means there is nothing to measure yet.",
+    "compare.side_left": "A — {name}",
+    "compare.side_right": "B — {name}",
+    "compare.col_left": "A",
+    "compare.col_right": "B",
+    "compare.absent_hint": "A dash means neither side has the data.",
+    "profile.line_bio": "Bio: {value}",
+    "profile.line_birthdate": "Birthday: {value}",
+    "profile.line_appearance_rich": "Profile styled: {count} of {total}",
+    "profile.line_appearance_plain": "Default profile styling",
+    "profile.line_personal_channel": "has a personal channel",
+    "profile.line_no_photo": "no profile photo",
+    "profile.gifts_collectible": "{value} collectible",
+    "profile.gifts_stars": "regular ones worth about {stars} ⭐",
+    "profile.telegram_rating": "Telegram rating: <b>{rating}</b>, level {level}",
+    "profile.telegram_rating_note": "<i>This is Telegram's own Stars-spending metric, not our estimate.</i>",
+    "profile.premium_unknown": "Premium: {value}",
+    "history.locked_cell": "PRO only",
+    "channels.export": "⬇️ Export CSV",
+    "channels.export_caption": (
+        "<b>{title}</b> — {rows} rows for the last {days} days.\n"
+        "The file opens in Excel and Google Sheets."
+    ),
+    "channels.export_empty": (
+        "Nothing to export yet: no snapshots and no posts.\n"
+        "The first snapshot arrives in about {interval} min."
+    ),
+    "export.col_date": "date",
+    "export.col_subscribers": "subscribers",
+    "export.col_change": "daily change",
+    "export.col_posts": "posts",
+    "export.col_reactions": "reactions",
 }

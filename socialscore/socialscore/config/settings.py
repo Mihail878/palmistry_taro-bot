@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     snapshot_interval_minutes: Annotated[int, Field(ge=5)] = 60
     snapshot_retention_days: Annotated[int, Field(ge=0)] = 400
 
+    # ── Уведомления о резких изменениях (PRO) ─────────────────
+    alert_growth_percent: Annotated[float, Field(ge=1.0)] = 10.0
+    """Порог суточного изменения подписчиков, при котором бот пишет владельцу."""
+    alert_min_subscribers: Annotated[int, Field(ge=0)] = 50
+    """Ниже этого размера процент скачет от пары человек — не тревожим."""
+    alert_cooldown_hours: Annotated[int, Field(ge=1)] = 24
+    alert_subscription_days: Annotated[int, Field(ge=1)] = 3
+
     # ── Тарифы ────────────────────────────────────────────────
     free_max_channels: Annotated[int, Field(ge=1)] = 1
     pro_max_channels: Annotated[int, Field(ge=1)] = 10

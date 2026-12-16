@@ -43,7 +43,11 @@ def channel_list_keyboard(
 
 
 def channel_actions_keyboard(
-    account_id: int, tr: Translator, *, show_activity_chart: bool
+    account_id: int,
+    tr: Translator,
+    *,
+    show_activity_chart: bool,
+    show_export: bool = False,
 ) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(
@@ -57,6 +61,13 @@ def channel_actions_keyboard(
             InlineKeyboardButton(
                 text=tr("channels.chart_posts"),
                 callback_data=ChannelCB(action="acts", account_id=account_id).pack(),
+            )
+        )
+    if show_export:
+        builder.row(
+            InlineKeyboardButton(
+                text=tr("channels.export"),
+                callback_data=ChannelCB(action="csv", account_id=account_id).pack(),
             )
         )
     builder.row(

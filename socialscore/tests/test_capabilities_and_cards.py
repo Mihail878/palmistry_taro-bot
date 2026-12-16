@@ -36,8 +36,11 @@ from socialscore.integrations.base import (
     ProfileData,
 )
 from socialscore.locales import Translator
+from socialscore.locales.en import MESSAGES as EN
+from socialscore.locales.ru import MESSAGES as RU
 from socialscore.ratings.channel import ChannelRatingInput, score_channel
 from socialscore.ratings.profile import ProfileRatingInput, score_profile
+from socialscore.services import ComparisonService
 from socialscore.services.channel_service import ChannelReport
 from socialscore.services.comparison_service import ComparisonRow
 from socialscore.services.profile_service import ProfileReport
@@ -102,8 +105,12 @@ def test_int_formatting(value: int | None, expected: str) -> None:
 
 def test_signed_and_percent_formatting() -> None:
     assert fmt_signed(150) == "+150"
-    assert fmt_signed(-20) == "-20"
-    assert fmt_percent(3.5) == "+3.5%"
+    # Настоящий минус U+2212, а не дефис: в тексте он ровнее и той же ширины.
+    assert fmt_signed(-20) == "\u221220"
+    # Знак «плюс» — только у изменений; уровень печатается без него.
+    assert fmt_percent(3.5, signed=True) == "+3,5\u202f%"
+    assert fmt_percent(3.5) == "3,5\u202f%"
+    assert fmt_percent(3.5, locale="en") == "3.5%"
     assert fmt_percent(None) == "—"
 
 
@@ -157,14 +164,15 @@ def _report(subscribers: int | None = 12_000, posts: int = 0) -> ChannelReport:
 
 def test_channel_card_marks_views_as_unavailable() -> None:
     card = channel_card(_report(), TR, interval_minutes=60)
-    assert "Просмотры: <i>нет данных</i>" in card
-    assert "Пересылки: <i>нет данных</i>" in card
+    assert "Просмотров и пересылок в Bot API нет" in card
+    # Ноль вместо отсутствующих данных — главное, чего быть не должно.
+    assert "Просмотры: <b>0</b>" not in card
 
 
 def test_channel_card_shows_collecting_growth_not_zero() -> None:
     card = channel_card(_report(), TR, interval_minutes=60)
-    assert "копим историю" in card
-    assert "Прирост за 30 дн.: <b>0</b>" not in card
+    assert "Прирост появится" in card
+    assert "<b>0</b> за 30" not in card
 
 
 def test_channel_card_reports_preliminary_ceiling() -> None:
@@ -174,14 +182,19 @@ def test_channel_card_reports_preliminary_ceiling() -> None:
 
 def test_channel_card_renders_in_english() -> None:
     card = channel_card(_report(), TR_EN, interval_minutes=60)
-    assert "Views: <i>no data</i>" in card
+    assert "no views and no forwards" in card
+    assert "subscribers" in card
+    # Английские разряды — запятой, русские — неразрывным пробелом.
+    assert "12,000" in card
 
 
 def test_rating_breakdown_lists_missing_components() -> None:
     text = rating_breakdown(_report().rating, TR)
-    assert "нет данных" in text
+    assert "Прочерк" in text, "неизмеренная компонента должна быть объяснена"
     assert "Аудитория" in text
-    assert "1000" in text and "🏆" in text
+    assert "<pre>" in text and "1000" in text
+    # Неизмеренная компонента не должна выглядеть как честный ноль.
+    assert "0 / 20" not in text
 
 
 def test_profile_card_handles_absent_gifts() -> None:
@@ -201,7 +214,7 @@ def test_profile_card_handles_absent_gifts() -> None:
     rating = score_profile(ProfileRatingInput(data))
     card = profile_card(ProfileReport(data=data, rating=rating, snapshot=None), TR)
     assert "скрыты настройками" in card
-    assert "Premium: <b>неизвестно</b>" in card
+    assert "Premium: <i>неизвестно</i>" in card
 
 
 def test_profile_card_separates_telegram_rating_from_socialscore() -> None:
@@ -219,9 +232,10 @@ def test_profile_card_separates_telegram_rating_from_socialscore() -> None:
     )
     rating = score_profile(ProfileRatingInput(data))
     card = profile_card(ProfileReport(data=data, rating=rating, snapshot=None), TR)
-    assert "Официальный рейтинг Telegram" in card
+    assert "Рейтинг Telegram: <b>900</b>" in card
     assert "не наша оценка" in card
-    assert "SocialScore профиля" in card
+    # Две оценки рядом легко перепутать — проверяем, что они разделены.
+    assert "<b>500</b> из 1000" in card
 
 
 def test_comparison_card_marks_unavailable_rows() -> None:
@@ -234,8 +248,25 @@ def test_comparison_card_marks_unavailable_rows() -> None:
         rows, left_name="@a", right_name="@b", winner="left", tr=TR
     )
     assert "Просмотры" in card
-    assert "нет данных" in card
-    assert "Впереди: <b>@a</b>" in card
+    assert "Прочерк" in card
+    assert "Впереди <b>@a</b>" in card
+    # В таблице недоступная метрика — прочерк, но не ноль.
+    assert "Просмотры         0" not in card
+
+
+def test_every_comparison_metric_has_a_localised_name() -> None:
+    """Карточка берёт заголовок строки из cap.<ключ>; отсутствующий ключ виден как литерал.
+
+    Ключ `rating` однажды так и утёк: в сравнении он есть, а в каталогах не было,
+    и пользователь видел строку «cap.rating» вместо названия метрики.
+    """
+    rows = ComparisonService.build_rows(_report(subscribers=12_000), _report(subscribers=8_600))
+    assert rows, "сравнение обязано возвращать строки"
+    for row in rows:
+        for catalog in (RU, EN):
+            assert f"cap.{row.key}" in catalog, row.key
+    card = comparison_card(rows, left_name="@a", right_name="@b", winner="left", tr=TR)
+    assert "cap." not in card, "в карточку попал неразрешённый ключ локализации"
 
 
 def test_limits_card_lists_every_capability() -> None:

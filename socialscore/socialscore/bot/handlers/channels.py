@@ -20,7 +20,7 @@ from socialscore.bot.keyboards.common import back_keyboard, confirm_keyboard
 from socialscore.bot.states import ChannelStates
 from socialscore.bot.ui.cards import channel_card, top_posts_card
 from socialscore.bot.ui.format import esc, fmt_int
-from socialscore.bot.ui.render import send_chart, show
+from socialscore.bot.ui.render import send_chart, send_document, show
 from socialscore.charts import render_posting_activity_chart, render_subscribers_chart
 from socialscore.config import Settings
 from socialscore.core.errors import (
@@ -30,6 +30,7 @@ from socialscore.core.errors import (
 )
 from socialscore.db.models import ConnectedAccount
 from socialscore.db.repositories import PostRepository, SnapshotRepository
+from socialscore.exporters import build_channel_csv
 from socialscore.integrations.telegram import TelegramChannelProvider
 from socialscore.locales import Translator
 from socialscore.services import ChannelService, UserContext
@@ -136,8 +137,13 @@ async def receive_channel(
     await status.edit_text(
         tr(
             "channels.connected",
-            title=f"<b>{esc(account.public_name)}</b>",
-            subscribers=fmt_int(subscribers),
+            title=esc(account.public_name),
+            subscribers=(
+                f"<b>{fmt_int(subscribers, tr.locale)}</b> "
+                f"{tr.plural('plural.subscribers', int(subscribers or 0))}"
+                if subscribers is not None
+                else tr("common.no_data")
+            ),
             interval=settings.snapshot_interval_minutes,
         ),
         reply_markup=_open_keyboard(account.id, tr),
@@ -191,7 +197,10 @@ async def open_channel(
         callback,
         channel_card(report, tr, interval_minutes=settings.snapshot_interval_minutes),
         channel_actions_keyboard(
-            account.id, tr, show_activity_chart=ctx.limits.activity_charts
+            account.id,
+            tr,
+            show_activity_chart=ctx.limits.activity_charts,
+            show_export=ctx.limits.export,
         ),
     )
 
@@ -266,7 +275,7 @@ async def activity_chart(
         return
 
     png = await render_posting_activity_chart(
-        [(_as_date(day), count) for day, count in daily],
+        daily,
         title=account.public_name,
         period_label=tr("history.period_30"),
         y_label=tr("cap.posts"),
@@ -276,6 +285,59 @@ async def activity_chart(
         png,
         filename=f"activity_{account.id}.png",
         caption=f"📊 {esc(account.public_name)}",
+        markup=_open_keyboard(account.id, tr),
+    )
+
+
+@router.callback_query(ChannelCB.filter(F.action == "csv"))
+async def export_csv(
+    callback: CallbackQuery,
+    callback_data: ChannelCB,
+    session: AsyncSession,
+    ctx: UserContext,
+    tr: Translator,
+    settings: Settings,
+) -> None:
+    """Выгрузка посуточной статистики канала в CSV."""
+    if not ctx.limits.export:
+        await callback.answer(tr("pro.feature_locked"), show_alert=True)
+        return
+
+    account = await _owned(session, ctx, callback_data.account_id)
+    if account is None:
+        await callback.answer(tr("common.not_found"), show_alert=True)
+        return
+
+    service = ChannelService(session, TelegramChannelProvider(callback.bot), settings)
+    report = await service.build_csv_report(account, days=ctx.limits.history_days)
+    if not report.rows:
+        await show(
+            callback,
+            tr("channels.export_empty", interval=settings.snapshot_interval_minutes),
+            _open_keyboard(account.id, tr),
+        )
+        return
+
+    payload = build_channel_csv(
+        report,
+        [
+            tr("export.col_date"),
+            tr("export.col_subscribers"),
+            tr("export.col_change"),
+            tr("export.col_posts"),
+            tr("export.col_reactions"),
+        ],
+    )
+    await send_document(
+        callback,
+        payload,
+        filename=report.filename,
+        caption=tr(
+            "channels.export_caption",
+            title=esc(account.public_name),
+            days=ctx.limits.history_days,
+            rows=len(report.rows),
+        ),
         markup=_open_keyboard(account.id, tr),
     )
 
@@ -371,14 +433,3 @@ def _open_keyboard(account_id: int, tr: Translator):
     )
     builder.adjust(1)
     return builder.as_markup()
-
-
-def _as_date(value):
-    """SQLite отдаёт date как строку, PostgreSQL — как date."""
-    from datetime import date, datetime
-
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return value
-    if isinstance(value, datetime):
-        return value.date()
-    return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()

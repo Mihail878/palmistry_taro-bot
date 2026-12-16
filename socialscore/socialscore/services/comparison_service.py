@@ -39,7 +39,8 @@ class ComparisonService:
         self._session = session
         self.history = ComparisonRepository(session)
 
-    def build_rows(self, left: ChannelReport, right: ChannelReport) -> list[ComparisonRow]:
+    @staticmethod
+    def build_rows(left: ChannelReport, right: ChannelReport) -> list[ComparisonRow]:
         return [
             ComparisonRow(
                 "subscribers",
@@ -89,7 +90,8 @@ class ComparisonService:
             ),
         ]
 
-    def verdict(self, rows: list[ComparisonRow]) -> str | None:
+    @staticmethod
+    def verdict(rows: list[ComparisonRow]) -> str | None:
         """Победитель определяется по SocialScore — единственной сводной метрике."""
         for row in rows:
             if row.key == "rating":

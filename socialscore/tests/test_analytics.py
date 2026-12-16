@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from socialscore.analytics import compute_engagement, compute_growth
 from socialscore.analytics.series import build_daily_series, deltas
+from socialscore.charts.renderers import _join, _plain
 from socialscore.core.capabilities import Availability
 from socialscore.db.models import ChannelSnapshot
 
@@ -122,3 +123,23 @@ def test_daily_series_skips_missing_values() -> None:
 def test_deltas_turn_levels_into_increments() -> None:
     points = build_daily_series([snap(2, 100), snap(1, 130), snap(0, 125)])
     assert [p.value for p in deltas(points)] == [30, -5]
+
+
+def test_chart_labels_drop_unrenderable_glyphs() -> None:
+    """Шрифт графиков не умеет цветные эмодзи — иначе вместо них пустые квадраты.
+
+    Эмодзи приходят из названий каналов и подписей тиров, поэтому подписи
+    графика чистятся. В тексте сообщений эмодзи остаются: их рисует Telegram.
+    """
+    assert _plain("🔥 Цифровой кочевник 🚀") == "Цифровой кочевник"
+    assert _plain("💠 Pro") == "Pro"
+    assert _plain("⭐ Stars") == "Stars"
+    assert _plain("🌱") == ""
+    assert _plain("Подписчики") == "Подписчики"
+    assert _plain("SocialScore 684/1000") == "SocialScore 684/1000"
+
+
+def test_chart_title_skips_empty_parts() -> None:
+    """Канал с названием из одних эмодзи не должен давать заголовок « · 30 дн.»."""
+    assert _join(_plain("🔥🔥🔥"), "30 дн.") == "30 дн."
+    assert _join(_plain("Канал"), "30 дн.") == "Канал · 30 дн."

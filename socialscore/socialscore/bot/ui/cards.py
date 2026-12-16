@@ -1,21 +1,25 @@
 """Сборка текстовых карточек.
 
-Весь «честный» вывод собран здесь: недоступные метрики печатаются
-как «нет данных» с причиной, а не как ноль.
+Весь «честный» вывод собран здесь: недоступная метрика печатается
+как «нет данных» или прочерк с пояснением, но никогда как ноль.
+
+Вёрстка намеренно без линеек-разделителей: в Telegram их роль
+выполняют пустая строка и жирное начертание. Числа и подписи,
+которые читают колонкой, собираются в моноширинную таблицу —
+в сообщении это выглядит как таблица, а не как список с точками.
 """
 
 from __future__ import annotations
 
 from socialscore.bot.ui.format import (
-    NBSP,
     absent_marker,
     esc,
-    fmt_bool,
     fmt_date,
+    fmt_float,
     fmt_int,
-    fmt_measurement,
     fmt_percent,
     fmt_signed,
+    mono_table,
     present,
     truncate,
 )
@@ -40,71 +44,131 @@ AVAILABILITY_ICONS: dict[Availability, str] = {
     Availability.PRO_ONLY: "⭐",
 }
 
+DASH = "—"
+"""Прочерк в таблицах. Внутри <pre> разметка запрещена, курсив недоступен."""
+
+
+def _count(value: float, plural_key: str, tr: Translator) -> str:
+    """«18 420 подписчиков» — число жирным, слово в нужном падеже."""
+    number = round(value)
+    return f"{present(fmt_int(number, tr.locale))} {tr.plural(plural_key, number)}"
+
+
+def _tier(rating: RatingResult) -> str:
+    return f"{rating.tier.emoji} {rating.tier.title}"
+
+
+def _score_line(rating: RatingResult, tr: Translator) -> list[str]:
+    lines = [
+        tr("channels.score_line", score=f"<b>{rating.score}</b>", tier=_tier(rating))
+    ]
+    if rating.is_preliminary:
+        lines.append(
+            "<i>"
+            + tr(
+                "channels.quality_line",
+                percent=round(rating.data_quality * 100),
+                max=rating.max_possible,
+            )
+            + "</i>"
+        )
+    return lines
+
 
 # ── канал ──────────────────────────────────────────────────────────
 def channel_card(report: ChannelReport, tr: Translator, *, interval_minutes: int) -> str:
+    locale = tr.locale
     profile = report.profile
-    growth = report.growth_30d
+    lines: list[str] = [f"<b>{esc(profile.title) or esc(report.account.public_name)}</b>"]
 
-    if growth.absolute.is_present:
-        growth_block = tr(
-            "channels.growth_line",
-            days=30,
-            absolute=fmt_signed(growth.absolute.value),
-            percent=fmt_percent(
-                float(growth.percent.value) if growth.percent.is_present else None
-            ),
+    meta: list[str] = []
+    if profile.username:
+        meta.append(f"@{esc(profile.username)}")
+    if report.observed_since:
+        meta.append(
+            tr(
+                "channels.observed_since",
+                date=fmt_date(report.observed_since, locale=locale),
+            )
         )
+    if meta:
+        lines.append(" · ".join(meta))
+
+    lines.append("")
+    if profile.subscribers is None:
+        lines.append(absent_marker(tr))
     else:
-        growth_block = tr("channels.growth_pending", days=30)
+        lines.append(_count(profile.subscribers, "plural.subscribers", tr))
 
-    quality_line = ""
-    if report.rating.is_preliminary:
-        quality_line = tr(
-            "channels.quality_line",
-            percent=round(report.rating.data_quality * 100),
-            max=report.rating.max_possible,
+    growth = report.growth_30d
+    if growth.absolute.is_present:
+        line = tr(
+            "channels.growth_for",
+            value=present(fmt_signed(growth.absolute.value, locale)),
+            period=f"30 {tr.plural('plural.days', 30)}",
+        )
+        if growth.percent.is_present:
+            line += " · " + fmt_percent(
+                float(growth.percent.value), 2, locale, signed=True
+            )
+        lines.append(line)
+    else:
+        lines.append(
+            f"<i>{tr('channels.growth_pending', interval=interval_minutes)}</i>"
         )
 
-    return tr(
-        "channels.detail",
-        title=esc(profile.title) or report.account.public_name,
-        username_line=(
-            tr("channels.username_line", username=esc(profile.username))
-            if profile.username
-            else ""
-        ),
-        subscribers=fmt_int(profile.subscribers),
-        growth_block=growth_block,
-        posts=fmt_int(report.posts_total),
-        reactions=fmt_int(report.engagement.reactions_total),
-        avg_reactions=fmt_measurement(
-            report.engagement.avg_reactions_per_post, tr, kind="float"
-        ),
-        engagement=fmt_measurement(
-            report.engagement.engagement_rate_percent, tr, kind="percent", digits=3
-        ),
-        # Просмотров и пересылок нет в Bot API — показываем это прямо.
-        views=absent_marker(tr),
-        forwards=absent_marker(tr),
-        score=report.rating.score,
-        tier=f"{report.rating.tier.emoji} {report.rating.tier.title}",
-        quality_line=quality_line,
+    lines.append("")
+    lines.append(
+        " · ".join(
+            (
+                _count(report.posts_total, "plural.posts", tr),
+                _count(report.engagement.reactions_total, "plural.reactions", tr),
+            )
+        )
     )
+
+    average = report.engagement.avg_reactions_per_post
+    rate = report.engagement.engagement_rate_percent
+    details: list[str] = []
+    if average.is_present:
+        details.append(
+            tr(
+                "channels.per_post",
+                value=present(fmt_float(float(average.value), 1, locale)),
+            )
+        )
+    if rate.is_present:
+        details.append(
+            tr(
+                "channels.engagement_label",
+                value=present(fmt_percent(float(rate.value), 2, locale)),
+            )
+        )
+    lines.append(
+        " · ".join(details) if details else f"<i>{tr('channels.reactions_pending')}</i>"
+    )
+
+    # Просмотров и пересылок в Bot API нет — говорим это прямо, а не прочерком.
+    lines.append("")
+    lines.append(f"<i>{tr('channels.no_views_line')}</i>")
+
+    lines.append("")
+    lines.extend(_score_line(report.rating, tr))
+    return "\n".join(lines)
 
 
 def top_posts_card(report: ChannelReport, tr: Translator) -> str:
     if not report.top_posts:
         return tr("channels.no_posts_yet")
-    lines = [tr("channels.top_posts_title")]
+    lines = [tr("channels.top_posts_title"), ""]
     for index, post in enumerate(report.top_posts, start=1):
         lines.append(
             tr(
                 "channels.post_line",
                 index=index,
-                date=fmt_date(post.published_at),
-                reactions=fmt_int(post.reactions_total),
-                preview=esc(truncate(post.text_preview, 110)) or "—",
+                date=fmt_date(post.published_at, locale=tr.locale),
+                reactions=_count(post.reactions_total, "plural.reactions", tr),
+                preview=esc(truncate(post.text_preview, 110)) or DASH,
             )
         )
     return "\n".join(lines)
@@ -112,114 +176,128 @@ def top_posts_card(report: ChannelReport, tr: Translator) -> str:
 
 # ── профиль ────────────────────────────────────────────────────────
 def profile_card(report: ProfileReport, tr: Translator) -> str:
+    locale = tr.locale
     data = report.data
     appearance = data.appearance
 
-    appearance_checks = [
+    display_name = " ".join(part for part in (data.first_name, data.last_name) if part)
+    lines: list[str] = [f"<b>{esc(display_name) or f'id{data.telegram_id}'}</b>"]
+
+    meta: list[str] = []
+    if data.username:
+        meta.append(f"@{esc(data.username)}")
+    if data.is_premium:
+        meta.append("Premium")
+    if not appearance.has_photo:
+        meta.append(tr("profile.line_no_photo"))
+    if meta:
+        lines.append(" · ".join(meta))
+
+    facts: list[str] = []
+    if data.is_premium is None:
+        # Отсутствие значка Premium читается как «нет подписки», поэтому
+        # неизвестный статус говорим словами, а не умолчанием.
+        facts.append(
+            tr("profile.premium_unknown", value=f"<i>{tr('common.unknown')}</i>")
+        )
+    if appearance.bio:
+        facts.append(
+            tr("profile.line_bio", value=present(esc(truncate(appearance.bio, 80))))
+        )
+    if appearance.birthdate:
+        facts.append(
+            tr("profile.line_birthdate", value=present(esc(appearance.birthdate)))
+        )
+
+    checks = (
         appearance.has_photo,
         appearance.accent_color_id is not None,
         appearance.profile_accent_color_id is not None,
         appearance.emoji_status_custom_emoji_id is not None,
         appearance.profile_background_custom_emoji_id is not None,
         appearance.has_personal_channel,
-    ]
-    customised = sum(appearance_checks)
-    appearance_text = (
-        tr("profile.appearance_rich", count=customised, total=len(appearance_checks))
+    )
+    customised = sum(1 for check in checks if check)
+    styling = (
+        tr("profile.line_appearance_rich", count=customised, total=len(checks))
         if customised
-        else tr("profile.appearance_plain")
+        else tr("profile.line_appearance_plain")
     )
+    if appearance.has_personal_channel:
+        styling += ", " + tr("profile.line_personal_channel")
+    facts.append(styling)
+    if facts:
+        lines.append("")
+        lines.extend(facts)
 
-    if data.gifts is None or data.gifts.total == 0:
-        gifts_block = tr("profile.gifts_none")
+    lines.append("")
+    gifts = data.gifts
+    if gifts is None or gifts.total == 0:
+        lines.append(f"<i>{tr('profile.gifts_none')}</i>")
     else:
-        gifts = data.gifts
-        rarest_line = (
-            tr(
-                "profile.gifts_rarest",
-                name=esc(gifts.rarest_name) or "—",
-                rarity=gifts.rarest_rarity_per_mille,
+        head = [_count(gifts.total, "plural.gifts", tr)]
+        if gifts.unique_total:
+            head.append(
+                tr(
+                    "profile.gifts_collectible",
+                    value=present(fmt_int(gifts.unique_total, locale)),
+                )
             )
-            if gifts.rarest_rarity_per_mille
-            else ""
-        )
-        gifts_block = tr(
-            "profile.gifts_block",
-            total=fmt_int(gifts.total),
-            unique=fmt_int(gifts.unique_total),
-            regular=fmt_int(gifts.regular_total),
-            stars=fmt_int(gifts.star_value),
-            rarest_line=rarest_line,
-        )
+        if gifts.star_value:
+            head.append(
+                tr(
+                    "profile.gifts_stars",
+                    stars=present(fmt_int(gifts.star_value, locale)),
+                )
+            )
+        lines.append(" · ".join(head))
+        if gifts.rarest_name and gifts.rarest_rarity_per_mille:
+            lines.append(
+                tr(
+                    "profile.gifts_rarest",
+                    name=esc(gifts.rarest_name),
+                    rarity=gifts.rarest_rarity_per_mille,
+                )
+            )
 
-    telegram_rating_block = ""
     if data.telegram_star_rating is not None:
-        telegram_rating_block = tr(
-            "profile.telegram_rating",
-            rating=fmt_int(data.telegram_star_rating),
-            level=data.telegram_star_level if data.telegram_star_level is not None else "—",
+        lines.append("")
+        lines.append(
+            tr(
+                "profile.telegram_rating",
+                rating=fmt_int(data.telegram_star_rating, locale),
+                level=data.telegram_star_level
+                if data.telegram_star_level is not None
+                else DASH,
+            )
         )
+        # Рейтинг Telegram и SocialScore легко перепутать — разводим их явно.
+        lines.append(tr("profile.telegram_rating_note"))
 
-    quality_line = ""
-    if report.rating.is_preliminary:
-        quality_line = tr(
-            "channels.quality_line",
-            percent=round(report.rating.data_quality * 100),
-            max=report.rating.max_possible,
-        )
-
-    display_name = " ".join(p for p in (data.first_name, data.last_name) if p)
-    return tr(
-        "profile.card",
-        name=esc(display_name) or f"id{data.telegram_id}",
-        username_line=(
-            tr("channels.username_line", username=esc(data.username))
-            if data.username
-            else ""
-        ),
-        premium=present(fmt_bool(data.is_premium, tr)),
-        photo=present(fmt_bool(appearance.has_photo, tr)),
-        bio=present(esc(truncate(appearance.bio, 80))) if appearance.bio else absent_marker(tr),
-        birthdate=present(appearance.birthdate) if appearance.birthdate else absent_marker(tr),
-        appearance=present(appearance_text),
-        personal_channel=present(fmt_bool(appearance.has_personal_channel, tr)),
-        gifts_block=gifts_block,
-        telegram_rating_block=telegram_rating_block,
-        score=report.rating.score,
-        tier=f"{report.rating.tier.emoji} {report.rating.tier.title}",
-        quality_line=quality_line,
-    )
+    lines.append("")
+    lines.extend(_score_line(report.rating, tr))
+    return "\n".join(lines)
 
 
 # ── рейтинг ────────────────────────────────────────────────────────
 def rating_breakdown(rating: RatingResult, tr: Translator) -> str:
-    lines = [tr("rating.breakdown_title"), "━━━━━━━━━━━━━━━━━━━━"]
+    rows: list[list[str]] = []
+    has_missing = False
     for component in rating.components:
         name = tr(f"cap.{component.key}")
         if component.available:
-            lines.append(
-                tr(
-                    "rating.component_line",
-                    status="✅",
-                    name=name,
-                    points=round(component.points),
-                    weight=component.weight,
-                )
-            )
+            rows.append([name, f"{round(component.points)} / {component.weight}"])
         else:
-            lines.append(
-                tr("rating.component_missing", status="🕒", name=name)
-            )
-    lines.append("━━━━━━━━━━━━━━━━━━━━")
-    lines.append(
-        f"🏆 <b>{rating.score}</b>{NBSP}/{NBSP}1000 · "
-        f"{rating.tier.emoji} {rating.tier.title}"
-    )
+            rows.append([name, DASH])
+            has_missing = True
+
+    lines = [tr("rating.breakdown_title", score=rating.score), mono_table(rows, align="lr")]
+    if has_missing:
+        lines.append(f"<i>{tr('rating.missing_hint')}</i>")
+    lines.append("")
+    lines.extend(_score_line(rating, tr))
     if rating.is_preliminary:
-        lines.append("")
-        lines.append(
-            tr("rating.preliminary", percent=round(rating.data_quality * 100))
-        )
+        lines.append(tr("rating.preliminary", percent=round(rating.data_quality * 100)))
     return "\n".join(lines)
 
 
@@ -232,19 +310,15 @@ def comparison_card(
     winner: str | None,
     tr: Translator,
 ) -> str:
-    rendered: list[str] = []
+    table: list[list[str]] = [
+        ["", tr("compare.col_left"), tr("compare.col_right")]
+    ]
+    has_missing = False
     for row in rows:
         left = _compare_value(row.left, row.key, tr)
         right = _compare_value(row.right, row.key, tr)
-        rendered.append(
-            tr(
-                "compare.row",
-                icon=row.icon,
-                name=tr(f"cap.{row.key}"),
-                left=left,
-                right=right,
-            )
-        )
+        has_missing = has_missing or DASH in (left, right)
+        table.append([tr(f"cap.{row.key}"), left, right])
 
     if winner == "left":
         verdict = tr("compare.verdict_left", name=esc(left_name))
@@ -253,35 +327,40 @@ def comparison_card(
     else:
         verdict = tr("compare.verdict_tie")
 
-    return tr(
-        "compare.result",
-        left=esc(left_name),
-        right=esc(right_name),
-        rows="\n".join(rendered),
-        verdict=verdict,
-    )
+    lines = [
+        tr("compare.side_left", name=esc(left_name)),
+        tr("compare.side_right", name=esc(right_name)),
+        mono_table(table, align="lrr"),
+    ]
+    if has_missing:
+        lines.append(f"<i>{tr('compare.absent_hint')}</i>")
+    lines.append("")
+    lines.append(verdict)
+    return "\n".join(lines)
 
 
 def _compare_value(value: float | None, key: str, tr: Translator) -> str:
+    """Значение для ячейки таблицы: без разметки, её внутри <pre> нельзя."""
     if value is None:
-        return absent_marker(tr)
+        return DASH
+    locale = tr.locale
     if key == "engagement":
-        return fmt_percent(value, 3)
-    if key in {"reactions"}:
-        return f"{value:.1f}".rstrip("0").rstrip(".")
+        return fmt_percent(value, 2, locale)
+    if key == "reactions":
+        return fmt_float(value, 1, locale)
     if key == "subscriber_growth":
-        return fmt_signed(value)
-    return fmt_int(value)
+        return fmt_signed(value, locale)
+    return fmt_int(value, locale)
 
 
 # ── справка по доступности ─────────────────────────────────────────
 def limits_card(tr: Translator) -> str:
     rows: list[str] = []
-    for group, title in (
-        (CHANNEL_CAPABILITIES, "📊"),
-        (PROFILE_CAPABILITIES, "👤"),
+    for group, title_key in (
+        (CHANNEL_CAPABILITIES, "help.section_channel"),
+        (PROFILE_CAPABILITIES, "help.section_profile"),
     ):
-        rows.append(f"\n{title}")
+        rows.append(f"\n{tr(title_key)}")
         for capability in group.values():
             rows.append(_capability_row(capability, tr))
     return tr("help.limits_card", rows="\n".join(rows).strip())

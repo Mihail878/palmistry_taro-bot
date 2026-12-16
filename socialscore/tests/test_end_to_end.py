@@ -273,7 +273,7 @@ async def test_connect_channel_flow(stack) -> None:
 
     await dp.feed_update(bot, user_message("/start"))
     await dp.feed_update(bot, button(ChannelCB(action="add").pack()))
-    assert "администратора" in session.last_text()
+    assert "администратором" in session.last_text()
 
     await dp.feed_update(bot, user_message("@demo"))
     assert "подключён" in session.last_text().lower()
@@ -339,9 +339,9 @@ async def test_posts_and_reactions_are_collected(stack) -> None:
 
     await dp.feed_update(bot, button(ChannelCB(action="open", account_id=account_id).pack()))
     card = session.last_text()
-    assert "Посты (учтено ботом): <b>2</b>" in card
-    assert "Реакции всего: <b>42</b>" in card
-    assert "Просмотры: <i>нет данных</i>" in card
+    assert "<b>2</b> публикации" in card
+    assert "<b>42</b> реакции" in card
+    assert "Просмотров и пересылок в Bot API нет" in card
 
 
 async def test_channel_card_never_shows_fake_views(stack) -> None:
@@ -367,8 +367,10 @@ async def test_channel_card_never_shows_fake_views(stack) -> None:
 
     await dp.feed_update(bot, button(ChannelCB(action="open", account_id=account_id).pack()))
     card = session.last_text()
-    assert "Просмотры: <i>нет данных</i>" in card
-    assert "Пересылки: <i>нет данных</i>" in card
+    assert "Просмотров и пересылок в Bot API нет" in card
+    # Ни нуля, ни правдоподобного числа вместо отсутствующих данных.
+    for fake in ("Просмотры: <b>0</b>", "Пересылки: <b>0</b>", "👁 0"):
+        assert fake not in card
     # «Почему нет данных» объясняется по кнопке.
     await dp.feed_update(bot, button("nt:views"))
     assert "stats.getBroadcastStats" in session.last_text()

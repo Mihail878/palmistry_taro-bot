@@ -12,7 +12,13 @@ from socialscore.analytics.series import build_daily_series
 from socialscore.bot.keyboards import HistoryCB, MenuCB
 from socialscore.bot.keyboards.callbacks import NoteCB
 from socialscore.bot.keyboards.common import back_keyboard
-from socialscore.bot.ui.format import esc, fmt_date, fmt_percent, fmt_signed
+from socialscore.bot.ui.format import (
+    esc,
+    fmt_date,
+    fmt_percent,
+    fmt_signed,
+    mono_table,
+)
 from socialscore.bot.ui.render import send_chart, show
 from socialscore.charts import render_subscribers_chart
 from socialscore.config import Settings
@@ -79,29 +85,28 @@ async def show_history(
         )
         return
 
-    rows: list[str] = []
+    # Таблицей, а не списком: три периода читают колонкой, и в моноширинном
+    # блоке цифры выстраиваются друг под другом. Разметка внутри <pre>
+    # запрещена, поэтому значения здесь — чистый текст.
+    locale = tr.locale
+    table: list[list[str]] = []
     for period in PERIODS:
+        label = tr(f"history.period_{period}")
         if period > ctx.limits.history_days:
-            rows.append(
-                tr(
-                    "history.row",
-                    period=tr(f"history.period_{period}"),
-                    value=f"<i>{tr('pro.feature_locked')}</i>",
-                )
-            )
+            table.append([label, tr("history.locked_cell")])
             continue
         series = await snapshots_repo.series(account.id, days=period)
         growth = compute_growth(series, period_days=period)
-        if growth.absolute.is_present:
-            value = (
-                f"{fmt_signed(growth.absolute.value)} "
-                f"({fmt_percent(float(growth.percent.value) if growth.percent.is_present else None)})"
+        if not growth.absolute.is_present:
+            table.append([label, tr("common.no_data")])
+            continue
+        value = fmt_signed(growth.absolute.value, locale)
+        if growth.percent.is_present:
+            value += (
+                " "
+                + fmt_percent(float(growth.percent.value), 2, locale, signed=True)
             )
-        else:
-            value = f"<i>{tr('common.no_data')}</i>"
-        rows.append(
-            tr("history.row", period=tr(f"history.period_{period}"), value=value)
-        )
+        table.append([label, value])
 
     limit_note = ""
     if ctx.plan is Plan.FREE:
@@ -118,9 +123,11 @@ async def show_history(
         tr(
             "history.summary",
             title=esc(account.public_name),
-            snapshots=total,
-            since=fmt_date(oldest[0].taken_at if oldest else account.connected_at),
-            rows="\n".join(rows),
+            snapshots=f"<b>{total}</b> {tr.plural('plural.snapshots', total)}",
+            since=fmt_date(
+                oldest[0].taken_at if oldest else account.connected_at, locale=locale
+            ),
+            rows=mono_table(table, align="lr"),
             limit_note=limit_note,
         ),
         _history_keyboard(account.id, tr, limits_days=ctx.limits.history_days),

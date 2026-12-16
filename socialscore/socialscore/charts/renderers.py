@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
 from datetime import date
 
 import matplotlib.dates as mdates
@@ -17,6 +18,29 @@ from matplotlib.patches import Wedge
 from socialscore.analytics.series import DailyPoint
 from socialscore.charts import theme
 from socialscore.ratings.tiers import MAX_SCORE, TIERS
+
+# Matplotlib рисует шрифтом DejaVu/Inter, в котором нет цветных эмодзи:
+# любой такой символ превращается в пустой квадрат (tofu). А эмодзи приходят
+# и в названиях каналов, и в подписях тиров, поэтому текст для графика чистится.
+# В текстовых сообщениях эмодзи остаются — их рисует сам Telegram.
+_PICTOGRAPHS = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"  # эмодзи, пиктограммы, флаги
+    "\u2600-\u27BF"  # разные символы и dingbats
+    "\u2B00-\u2BFF"  # стрелки и символы, в том числе ⭐
+    "\uFE00-\uFE0F"  # селекторы начертания
+    "\u200D\u20E3"  # ZWJ и комбинирующий keycap
+    "]+"
+)
+
+
+def _plain(text: str) -> str:
+    """Убирает из подписи символы, которые шрифт графика не умеет рисовать."""
+    return " ".join(_PICTOGRAPHS.sub(" ", text).split())
+
+
+def _join(*parts: str) -> str:
+    return " · ".join(part for part in parts if part)
 
 
 def _figure_to_png(fig) -> bytes:
@@ -52,8 +76,8 @@ def _subscribers_chart(
         )
         ax.fill_between(days, values, min(values), color=theme.VIOLET, alpha=0.18)
 
-        ax.set_title(f"{title} · {period_label}")
-        ax.set_ylabel(y_label)
+        ax.set_title(_join(_plain(title), _plain(period_label)))
+        ax.set_ylabel(_plain(y_label))
         theme.style_axes(ax)
         _format_date_axis(ax, days)
 
@@ -90,8 +114,8 @@ def _posting_activity_chart(
         days = [p[0] for p in points]
         values = [p[1] for p in points]
         ax.bar(days, values, color=theme.BLUE, width=0.7, alpha=0.9)
-        ax.set_title(f"{title} · {period_label}")
-        ax.set_ylabel(y_label)
+        ax.set_title(_join(_plain(title), _plain(period_label)))
+        ax.set_ylabel(_plain(y_label))
         ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
         theme.style_axes(ax)
         _format_date_axis(ax, days)
@@ -181,9 +205,9 @@ def _rating_gauge(
                 fontweight="bold", color=theme.TEXT_PRIMARY)
         ax.text(0, 0.11, f"/ {MAX_SCORE}", ha="center", va="center",
                 fontsize=11, color=theme.TEXT_MUTED)
-        ax.text(0, -0.1, subtitle, ha="center", va="center", fontsize=13,
+        ax.text(0, -0.1, _plain(subtitle), ha="center", va="center", fontsize=13,
                 fontweight="bold", color=theme.TIER_COLORS.get(tier_key, theme.VIOLET))
-        ax.set_title(title, pad=14)
+        ax.set_title(_plain(title), pad=14)
         theme.add_watermark(fig)
         return _figure_to_png(fig)
 
@@ -227,23 +251,30 @@ def _comparison_chart(
             left_values,
             height=bar_height,
             color=theme.VIOLET,
-            label=left_name,
+            label=_plain(left_name),
         )
         ax.barh(
             [p - bar_height / 2 for p in positions],
             right_values,
             height=bar_height,
             color=theme.BLUE,
-            label=right_name,
+            label=_plain(right_name),
         )
         ax.set_yticks(list(positions))
-        ax.set_yticklabels(labels)
-        ax.set_title(title)
+        ax.set_yticklabels([_plain(label) for label in labels])
+        ax.set_title(_plain(title), pad=26)
         ax.grid(axis="y", visible=False)
         ax.grid(axis="x", visible=True)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        ax.legend(loc="lower right", framealpha=0.9)
+        # Легенда внутри осей закрывала бы нижние столбцы: у горизонтальных
+        # баров данные доходят до правого края. Выносим её под заголовок.
+        ax.legend(
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.0),
+            ncol=2,
+            frameon=False,
+        )
         theme.add_watermark(fig)
         return _figure_to_png(fig)
 

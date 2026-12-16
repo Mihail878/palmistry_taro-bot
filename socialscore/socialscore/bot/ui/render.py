@@ -54,3 +54,23 @@ async def send_chart(
     )
     if isinstance(event, CallbackQuery):
         await event.answer()
+
+
+async def send_document(
+    event: Message | CallbackQuery,
+    payload: bytes,
+    *,
+    filename: str,
+    caption: str,
+    markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if message is None:  # pragma: no cover - сообщение слишком старое
+        return
+    await message.answer_document(
+        BufferedInputFile(payload, filename=filename),
+        caption=caption,
+        reply_markup=markup,
+    )
+    if isinstance(event, CallbackQuery):
+        await event.answer()

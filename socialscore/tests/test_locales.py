@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import pathlib
 import re
 import string
 
@@ -93,3 +95,49 @@ def test_html_tags_are_balanced() -> None:
                     key,
                     tag,
                 )
+
+
+def _literal_keys_in_sources() -> dict[str, list[str]]:
+    """Все ключи-литералы, которые код передаёт в переводчик.
+
+    Ловит ровно ту ошибку, из-за которой в истории однажды печаталось
+    слово «history.row»: ключ переименовали в каталоге, а вызов остался.
+    Переводчик по дизайну возвращает неизвестный ключ как есть, поэтому
+    такое расхождение незаметно в рантайме и обязано падать в тестах.
+    """
+    package = pathlib.Path(__file__).resolve().parent.parent / "socialscore"
+    found: dict[str, list[str]] = {}
+    for path in package.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            func = node.func
+            name = (
+                func.id
+                if isinstance(func, ast.Name)
+                else func.attr
+                if isinstance(func, ast.Attribute)
+                else None
+            )
+            if name not in {"t", "tr", "plural"}:
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found.setdefault(first.value, []).append(
+                    str(path.relative_to(package.parent))
+                )
+    return found
+
+
+def test_every_key_used_in_code_exists() -> None:
+    used = _literal_keys_in_sources()
+    assert used, "ключи в коде не нашлись — сломался разбор исходников"
+    missing = {key: where for key, where in used.items() if key not in RU}
+    assert not missing, missing
+
+
+def test_every_key_used_in_code_is_translated() -> None:
+    used = _literal_keys_in_sources()
+    missing = {key: where for key, where in used.items() if key not in EN}
+    assert not missing, missing

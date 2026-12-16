@@ -16,7 +16,7 @@ class MenuCB(CallbackData, prefix="m"):
 
 class ChannelCB(CallbackData, prefix="ch"):
     action: str
-    """list | add | open | subs | acts | top | why | rm | rmok"""
+    """list | add | open | subs | acts | csv | top | why | rm | rmok"""
     account_id: int = 0
 
 

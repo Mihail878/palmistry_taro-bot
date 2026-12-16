@@ -10,6 +10,12 @@ from socialscore.db.models import Plan
 
 @dataclass(frozen=True, slots=True)
 class PlanLimits:
+    """Что входит в тариф.
+
+    Каждое поле обязано на что-то влиять в коде: лишний флаг здесь
+    превращается в обещание на карточке PRO, за которым ничего нет.
+    """
+
     plan: Plan
     max_channels: int
     history_days: int
@@ -17,7 +23,6 @@ class PlanLimits:
     activity_charts: bool
     export: bool
     alerts: bool
-    full_breakdown: bool
 
 
 PLAN_LIMITS: dict[Plan, PlanLimits] = {
@@ -29,7 +34,6 @@ PLAN_LIMITS: dict[Plan, PlanLimits] = {
         activity_charts=False,
         export=False,
         alerts=False,
-        full_breakdown=False,
     ),
     Plan.PRO: PlanLimits(
         plan=Plan.PRO,
@@ -39,7 +43,6 @@ PLAN_LIMITS: dict[Plan, PlanLimits] = {
         activity_charts=True,
         export=True,
         alerts=True,
-        full_breakdown=True,
     ),
 }
 
@@ -58,7 +61,6 @@ def limits_for(plan: Plan, settings: Settings | None = None) -> PlanLimits:
             activity_charts=base.activity_charts,
             export=base.export,
             alerts=base.alerts,
-            full_breakdown=base.full_breakdown,
         )
     return PlanLimits(
         plan=Plan.PRO,
@@ -68,5 +70,4 @@ def limits_for(plan: Plan, settings: Settings | None = None) -> PlanLimits:
         activity_charts=base.activity_charts,
         export=base.export,
         alerts=base.alerts,
-        full_breakdown=base.full_breakdown,
     )

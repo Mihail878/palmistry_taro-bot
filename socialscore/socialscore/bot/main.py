@@ -98,7 +98,7 @@ async def run() -> None:
     register_handlers(dp)
 
     collector = SnapshotCollector(
-        session_factory, TelegramChannelProvider(bot), settings
+        session_factory, TelegramChannelProvider(bot), settings, bot=bot
     )
 
     try:

@@ -83,12 +83,18 @@ def style_axes(ax) -> None:
 
 
 def add_watermark(fig: Figure) -> None:
+    """Подпись под графиком.
+
+    Координата по вертикали отрицательная намеренно: внутри области фигуры
+    подпись наезжала на последнюю метку оси X. ``bbox_inches="tight"``
+    при сохранении включает её в кадр.
+    """
     fig.text(
-        0.99,
-        0.01,
+        1.0,
+        -0.02,
         "SocialScore",
         ha="right",
-        va="bottom",
+        va="top",
         color=TEXT_MUTED,
         fontsize=8,
         alpha=0.7,

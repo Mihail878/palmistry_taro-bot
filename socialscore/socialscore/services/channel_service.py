@@ -13,6 +13,7 @@ from socialscore.analytics import (
     compute_engagement,
     compute_growth,
 )
+from socialscore.analytics.series import build_daily_series
 from socialscore.config import Settings
 from socialscore.core.errors import (
     ChannelAccessError,
@@ -29,6 +30,7 @@ from socialscore.db.repositories import (
     RatingRepository,
     SnapshotRepository,
 )
+from socialscore.exporters.csv_report import ChannelCsvReport, ChannelCsvRow
 from socialscore.integrations.base import ChannelProfile
 from socialscore.integrations.telegram import TelegramChannelProvider
 from socialscore.ratings.channel import ChannelRatingInput, score_channel
@@ -133,6 +135,46 @@ class ChannelService:
         """Отключает канал, оставляя историю: данные пользователя не теряются."""
         await self.accounts.deactivate(account)
         logger.info("channel_disconnected", account_id=account.id)
+
+    # ── выгрузка ─────────────────────────────────────────────────────
+    async def build_csv_report(
+        self, account: ConnectedAccount, *, days: int
+    ) -> ChannelCsvReport:
+        """Посуточная таблица для CSV.
+
+        Строки — только те дни, по которым есть хоть что-то: срез,
+        публикация или реакция. Дни без данных не придумываются,
+        иначе в файле появились бы нули, которых никто не измерял.
+        """
+        snapshots = await self.snapshots.series(account.id, days=days)
+        subscribers = {
+            point.day: point.value for point in build_daily_series(snapshots)
+        }
+        posts = dict(await self.posts.daily_counts(account.id, days=days))
+        reactions = dict(await self.posts.daily_reactions(account.id, days=days))
+
+        rows: list[ChannelCsvRow] = []
+        previous: int | None = None
+        for day in sorted(set(subscribers) | set(posts) | set(reactions)):
+            value = subscribers.get(day)
+            change = None if value is None or previous is None else value - previous
+            rows.append(
+                ChannelCsvRow(
+                    day=day,
+                    subscribers=value,
+                    daily_change=change,
+                    posts=posts.get(day, 0),
+                    reactions=reactions.get(day, 0),
+                )
+            )
+            if value is not None:
+                previous = value
+
+        return ChannelCsvReport(
+            title=account.public_name,
+            username=account.username,
+            rows=rows,
+        )
 
     # ── отчёт ────────────────────────────────────────────────────────
     async def build_report(
