@@ -58,7 +58,11 @@ async def breakdown(
         known_user=callback.from_user if target == ctx.user.telegram_id else None,
         requested_by_user_id=ctx.user.id,
     )
-    await show(callback, rating_breakdown(report.rating, tr), _result_keyboard(tr, target_id=target))
+    await show(
+        callback,
+        rating_breakdown(report.rating, tr),
+        _result_keyboard(tr, target_id=target),
+    )
 
 
 @router.message(F.forward_origin)

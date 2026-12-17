@@ -136,4 +136,4 @@ def _as_date(value: object) -> date:
         return value.date()
     if isinstance(value, date):
         return value
-    return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    return date.fromisoformat(str(value)[:10])

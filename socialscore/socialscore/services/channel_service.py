@@ -108,7 +108,7 @@ class ChannelService:
         account.invite_link = profile.invite_link
         account.linked_chat_id = profile.linked_chat_id
         account.bot_is_admin = True
-        account.bot_rights = {k: v for k, v in admin.rights.items()}
+        account.bot_rights = dict(admin.rights)
         account.connected_at = account.connected_at or utcnow()
         account.last_checked_at = utcnow()
         account.last_error = None

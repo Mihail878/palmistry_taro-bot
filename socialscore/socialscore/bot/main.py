@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -10,13 +11,15 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, User
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from socialscore.bot.handlers import register_handlers
 from socialscore.bot.middlewares import ContextMiddleware, ThrottlingMiddleware
 from socialscore.config import Settings, get_settings
 from socialscore.core.cache import build_rate_limiter
 from socialscore.core.logging import get_logger, setup_logging
+from socialscore.core.security import SecretBox
 from socialscore.db.session import create_engine, create_session_factory
 from socialscore.integrations.telegram import TelegramChannelProvider
 from socialscore.locales import t
@@ -64,16 +67,58 @@ async def set_commands(bot: Bot) -> None:
     )
 
 
-async def run() -> None:
-    settings = get_settings()
-    setup_logging(settings.log_level, json_output=settings.log_json)
+@dataclass(slots=True)
+class Runtime:
+    """Собранный бот со всем, что ему нужно.
+
+    Вынесено из ``run`` отдельно, потому что запусков два — long polling
+    и webhook, — а сборка у них обязана быть одна и та же.
+    """
+
+    settings: Settings
+    bot: Bot
+    dispatcher: Dispatcher
+    collector: SnapshotCollector
+    engine: AsyncEngine
+
+    async def aclose(self) -> None:
+        await self.collector.stop()
+        await self.bot.session.close()
+        await self.engine.dispose()
+        logger.info("bot_stopped")
+
+
+def check_secret_key(settings: Settings) -> None:
+    """Проверить SECRET_ENCRYPTION_KEY на старте, а не при первом использовании.
+
+    Ключ пока нужен только будущим OAuth-токенам (этап Instagram), но
+    кривой ключ лучше увидеть при запуске, чем через три месяца. Частая
+    беда на Windows: при копировании в .env к ключу прилипает ``\r``.
+    """
+    raw = settings.secret_encryption_key.get_secret_value()
+    if not raw:
+        logger.warning(
+            "secret_key_missing",
+            hint="SECRET_ENCRYPTION_KEY пуст. Телеграм-часть работает без него, "
+            "но подключение внешних аккаунтов по OAuth будет недоступно.",
+        )
+        return
+    SecretBox(raw)  # бросит ConfigurationError с понятным текстом
+    logger.info("secret_key_ok")
+
+
+async def build_runtime(settings: Settings | None = None) -> Runtime:
+    settings = settings or get_settings()
+    check_secret_key(settings)
 
     engine = create_engine(settings.sqlalchemy_url)
     session_factory = create_session_factory(engine)
 
     bot = build_bot(settings)
     storage = await build_storage(settings)
-    dp = Dispatcher(storage=storage)
+    # settings уходит в workflow_data: фильтры роутеров проверяются ДО inner-
+    # middleware, поэтому иначе `IsAdmin` настроек бы не увидел.
+    dp = Dispatcher(storage=storage, settings=settings)
 
     limiter = await build_rate_limiter(settings.redis_dsn)
     throttling = ThrottlingMiddleware(
@@ -100,37 +145,61 @@ async def run() -> None:
     collector = SnapshotCollector(
         session_factory, TelegramChannelProvider(bot), settings, bot=bot
     )
+    return Runtime(
+        settings=settings,
+        bot=bot,
+        dispatcher=dp,
+        collector=collector,
+        engine=engine,
+    )
+
+
+async def greet(bot: Bot) -> User | None:
+    """Проверить токен и сеть до запуска.
+
+    Возвращает ``None``, если запускаться бессмысленно: тогда в логе уже
+    лежит понятная причина, а не трейсбек из глубины aiogram.
+    """
+    try:
+        me = await bot.get_me()
+    except TelegramUnauthorizedError:
+        logger.error(
+            "bot_token_rejected",
+            hint="Telegram отклонил BOT_TOKEN. Проверьте значение в .env "
+            "или получите новый токен у @BotFather.",
+        )
+        return None
+    except TelegramNetworkError as exc:
+        logger.error(
+            "telegram_unreachable",
+            error=str(exc),
+            hint="Нет сети до api.telegram.org. Проверьте доступ в интернет, "
+            "DNS и настройки прокси.",
+        )
+        return None
+
+    logger.info("bot_starting", username=me.username, id=me.id)
+    return me
+
+
+async def run() -> None:
+    """Запуск в режиме long polling."""
+    settings = get_settings()
+    setup_logging(settings.log_level, json_output=settings.log_json)
+    runtime = await build_runtime(settings)
+    bot, dp = runtime.bot, runtime.dispatcher
 
     try:
-        try:
-            me = await bot.get_me()
-        except TelegramUnauthorizedError:
-            logger.error(
-                "bot_token_rejected",
-                hint="Telegram отклонил BOT_TOKEN. Проверьте значение в .env "
-                "или получите новый токен у @BotFather.",
-            )
-            return
-        except TelegramNetworkError as exc:
-            logger.error(
-                "telegram_unreachable",
-                error=str(exc),
-                hint="Нет сети до api.telegram.org. Проверьте доступ в интернет, "
-                "DNS и настройки прокси.",
-            )
+        if await greet(bot) is None:
             return
 
-        logger.info("bot_starting", username=me.username, id=me.id)
         await set_commands(bot)
-        collector.start()
+        runtime.collector.start()
 
         await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
-        await collector.stop()
-        await bot.session.close()
-        await engine.dispose()
-        logger.info("bot_stopped")
+        await runtime.aclose()
 
 
 def main() -> None:

@@ -467,3 +467,40 @@ async def test_successful_payment_activates_pro(stack) -> None:
     # Повторная доставка того же платежа не создаёт вторую подписку.
     await dp.feed_update(bot, payment_update)
     assert "уже активен" in session.last_text()
+
+
+# ── служебная команда владельца ────────────────────────────────────
+async def test_stats_is_silent_for_a_stranger(stack) -> None:
+    """Чужому /stats не отвечает вовсе — команды как будто не существует."""
+    bot, dp, session, _ = stack
+    await dp.feed_update(bot, user_message("/start"))
+    before = len(session.sent)
+
+    await dp.feed_update(bot, user_message("/stats"))
+    assert len(session.sent) == before, session.texts()[before:]
+
+
+async def test_stats_answers_the_owner(stack, monkeypatch) -> None:
+    bot, dp, session, _ = stack
+    from socialscore.config import Settings
+
+    monkeypatch.setitem(
+        dp.workflow_data,
+        "settings",
+        Settings(
+            _env_file=None,
+            bot_token=f"{BOT_ID}:TEST",
+            database_url="sqlite+aiosqlite:///:memory:",
+            bot_admin_ids=[USER_ID],
+        ),
+    )
+
+    await dp.feed_update(bot, user_message("/start"))
+    await dp.feed_update(bot, user_message("/stats"))
+
+    card = session.last_text()
+    assert "Служебная сводка" in card
+    assert "Пользователей" in card
+    # Пользователь /start уже создан, значит счётчик не нулевой и не выдуман.
+    assert "<pre>" in card
+    assert "admin." not in card

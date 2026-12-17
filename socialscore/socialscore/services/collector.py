@@ -12,6 +12,7 @@ Bot API не хранит историю канала, поэтому динам
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import timedelta
 
 from aiogram import Bot
@@ -65,10 +66,8 @@ class SnapshotCollector:
         if self._task is None:
             return
         self._task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await self._task
-        except asyncio.CancelledError:
-            pass
         self._task = None
         logger.info("collector_stopped")
 

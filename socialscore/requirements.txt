@@ -9,3 +9,5 @@ redis>=5.0
 matplotlib>=3.9
 cryptography>=43
 structlog>=24.1
+fastapi>=0.115
+uvicorn[standard]>=0.30

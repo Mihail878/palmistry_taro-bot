@@ -31,6 +31,7 @@ from socialscore.core.capabilities import (
 )
 from socialscore.locales import Translator
 from socialscore.ratings.engine import RatingResult
+from socialscore.services.admin_service import AdminStats
 from socialscore.services.channel_service import ChannelReport
 from socialscore.services.comparison_service import ComparisonRow
 from socialscore.services.profile_service import ProfileReport
@@ -375,3 +376,26 @@ def _capability_row(capability: Capability, tr: Translator) -> str:
         name=tr(f"cap.{capability.key}"),
         source=source,
     )
+
+
+def admin_card(stats: AdminStats, tr: Translator) -> str:
+    """Служебная сводка для владельца бота: только агрегаты."""
+    rows = [
+        (tr("admin.users"), fmt_int(stats.users, tr.locale)),
+        (tr("admin.active_24h"), fmt_int(stats.users_active_24h, tr.locale)),
+        (tr("admin.blocked"), fmt_int(stats.users_blocked, tr.locale)),
+        (tr("admin.channels"), fmt_int(stats.channels, tr.locale)),
+        (tr("admin.channels_active"), fmt_int(stats.channels_active, tr.locale)),
+        (tr("admin.snapshots"), fmt_int(stats.snapshots, tr.locale)),
+        (tr("admin.snapshots_24h"), fmt_int(stats.snapshots_24h, tr.locale)),
+        (tr("admin.posts"), fmt_int(stats.posts, tr.locale)),
+        (tr("admin.pro"), fmt_int(stats.pro_subscriptions, tr.locale)),
+        (tr("admin.alerts_24h"), fmt_int(stats.alerts_24h, tr.locale)),
+    ]
+    parts = [tr("admin.title"), "", mono_table(rows, align="lr")]
+    if stats.oldest_snapshot_at is not None:
+        parts.extend(
+            ["", tr("admin.since", date=fmt_date(stats.oldest_snapshot_at, locale=tr.locale))]
+        )
+    parts.extend(["", f"<i>{tr('admin.privacy')}</i>"])
+    return "\n".join(parts)

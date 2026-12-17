@@ -45,6 +45,19 @@ class Settings(BaseSettings):
     redis_db: int = 0
     redis_url: str | None = None
 
+    # ── Режим webhook (по умолчанию выключен, работает long polling) ──
+    webhook_url: str = ""
+    """Публичный https-адрес сервера, например ``https://bot.example.com``.
+
+    Пусто — бот сам опрашивает Telegram (long polling); так проще и не нужен
+    домен с сертификатом. Непусто — Telegram сам стучится в наш endpoint.
+    """
+    webhook_path: str = "/telegram/webhook"
+    # Слушаем все интерфейсы: внутри контейнера иначе не достучаться снаружи,
+    # а наружу порт публикует reverse proxy, а не сам uvicorn.
+    web_host: str = "0.0.0.0"
+    web_port: Annotated[int, Field(ge=1, le=65535)] = 8080
+
     # ── Безопасность ──────────────────────────────────────────
     secret_encryption_key: SecretStr = SecretStr("")
 
@@ -84,6 +97,25 @@ class Settings(BaseSettings):
             return [int(part) for part in value.replace(" ", "").split(",") if part]
         return value
 
+    @field_validator("webhook_url")
+    @classmethod
+    def _check_webhook_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not value.startswith("https://"):
+            raise ValueError(
+                "WEBHOOK_URL должен начинаться с https:// — Telegram не принимает "
+                "webhook по http. Оставьте пусто, чтобы работать через long polling."
+            )
+        return value
+
+    @field_validator("webhook_path")
+    @classmethod
+    def _check_webhook_path(cls, value: str) -> str:
+        value = value.strip()
+        if not value.startswith("/"):
+            raise ValueError("WEBHOOK_PATH должен начинаться со слэша, например /telegram/webhook")
+        return value.rstrip("/") or "/"
+
     @model_validator(mode="after")
     def _check_payment_token(self) -> Settings:
         if (
@@ -117,6 +149,15 @@ class Settings(BaseSettings):
         if self.redis_url:
             return self.redis_url
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
+
+    @property
+    def webhook_enabled(self) -> bool:
+        return bool(self.webhook_url)
+
+    @property
+    def webhook_endpoint(self) -> str:
+        """Полный адрес, который получит Telegram в ``setWebhook``."""
+        return f"{self.webhook_url}{self.webhook_path}"
 
     @property
     def payments_enabled(self) -> bool:

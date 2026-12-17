@@ -27,8 +27,7 @@ async def explain(
         return
 
     note_key, alternative_key = entry
-    parts = [f"ℹ️ <b>{tr('common.why_title')}</b>", "━━━━━━━━━━━━━━━━━━━━"]
-    parts.append(tr(note_key, interval=60))
+    parts = [f"ℹ️ <b>{tr('common.why_title')}</b>", "", tr(note_key, interval=60)]
     if alternative_key:
         parts.extend(["", tr(alternative_key)])
     await show(callback, "\n".join(parts), back_keyboard(tr))

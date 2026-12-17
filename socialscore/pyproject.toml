@@ -12,3 +12,37 @@ filterwarnings = ["ignore::DeprecationWarning"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+# Набор правил задан явно: иначе новая версия ruff меняет результат
+# линтера, и CI падает на коде, который никто не трогал.
+select = [
+    "E", "W",    # pycodestyle
+    "F",         # pyflakes
+    "I",         # сортировка импортов
+    "UP",        # устаревшие конструкции
+    "B",         # типичные ошибки (bugbear)
+    "C4",        # лишние comprehension'ы
+    "DTZ",       # datetime без таймзоны
+    "SIM",       # упрощения
+    "RET",       # возвраты
+    "PTH",       # os.path → pathlib
+    "ASYNC",     # ошибки в async-коде
+    "BLE",       # голый except Exception
+    "T20",       # забытые print
+    "RUF",       # правила самого ruff
+]
+ignore = [
+    # Проект русскоязычный: кириллица в строках и комментариях — норма,
+    # а не «подозрительно похожий на латиницу символ».
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Каталоги переводов — это данные. Рвать русскую фразу пополам ради
+# колонки 100 вредно: читать её потом будет невозможно.
+"socialscore/locales/ru.py" = ["E501"]
+"socialscore/locales/en.py" = ["E501"]
+# В тестах допустимы длинные утверждения; сигнатуру make_request задаёт
+# aiogram, параметр timeout оттуда, а не наше решение.
+"tests/*" = ["E501", "ASYNC109"]

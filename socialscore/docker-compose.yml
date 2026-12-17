@@ -46,6 +46,20 @@ services:
     environment:
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+    # Порт нужен только в режиме webhook (WEBHOOK_URL непустой).
+    # При long polling он просто никем не слушается.
+    ports:
+      - "${WEB_PORT:-8080}:${WEB_PORT:-8080}"
+    # В режиме webhook раскомментируйте пробу: /healthz отвечает 200,
+    # только если бот поднялся и база отвечает. При long polling HTTP-сервера
+    # нет, поэтому проба по умолчанию выключена — иначе контейнер считался бы
+    # нездоровым при совершенно исправном боте.
+    # healthcheck:
+    #   test: ["CMD-SHELL", "curl -fsS http://localhost:${WEB_PORT:-8080}/healthz || exit 1"]
+    #   interval: 30s
+    #   timeout: 5s
+    #   retries: 3
+    #   start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy

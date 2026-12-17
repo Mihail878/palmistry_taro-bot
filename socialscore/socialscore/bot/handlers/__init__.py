@@ -3,6 +3,7 @@
 from aiogram import Dispatcher
 
 from socialscore.bot.handlers import (
+    admin,
     channels,
     collectors,
     compare,
@@ -21,6 +22,7 @@ def register_handlers(dp: Dispatcher) -> None:
     """Порядок важен: системные апдейты раньше пользовательских сценариев."""
     dp.include_router(errors.router)
     dp.include_router(collectors.router)
+    dp.include_router(admin.router)
     dp.include_router(start.router)
     dp.include_router(channels.router)
     dp.include_router(profile.router)

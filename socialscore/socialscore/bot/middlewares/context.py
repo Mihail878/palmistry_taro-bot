@@ -37,7 +37,9 @@ class ContextMiddleware(BaseMiddleware):
 
         async with self._factory() as session:
             data["session"] = session
-            data["settings"] = self._settings
+            # Диспетчер кладёт settings в workflow_data (их видят и фильтры),
+            # поэтому здесь только страховка: не перетираем то, что уже есть.
+            data.setdefault("settings", self._settings)
 
             if tg_user is not None and not tg_user.is_bot:
                 user_service = UserService(session, self._settings)

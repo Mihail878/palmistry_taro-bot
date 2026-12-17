@@ -35,16 +35,14 @@ def wired_dispatcher():
     from socialscore.bot.handlers import register_handlers
     from socialscore.bot.middlewares import ContextMiddleware
 
-    dp = Dispatcher(storage=MemoryStorage())
-    middleware = ContextMiddleware(
-        session_factory=None,
-        settings=Settings(
-            _env_file=None,
-            bot_token="5000000:TEST",
-            database_url="sqlite+aiosqlite:///:memory:",
-            snapshot_interval_minutes=60,
-        ),
+    wiring_settings = Settings(
+        _env_file=None,
+        bot_token="5000000:TEST",
+        database_url="sqlite+aiosqlite:///:memory:",
+        snapshot_interval_minutes=60,
     )
+    dp = Dispatcher(storage=MemoryStorage(), settings=wiring_settings)
+    middleware = ContextMiddleware(session_factory=None, settings=wiring_settings)
     for observer in (
         dp.message,
         dp.callback_query,

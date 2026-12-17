@@ -50,7 +50,8 @@ async def start(
         text=tr("common.back_to_menu"), callback_data=MenuCB(section="main").pack()
     )
     builder.adjust(1)
-    await show(callback, f"{tr('compare.title')}\n\n{tr('compare.pick_first')}", builder.as_markup())
+    text = f"{tr('compare.title')}\n\n{tr('compare.pick_first')}"
+    await show(callback, text, builder.as_markup())
 
 
 @router.callback_query(CompareCB.filter(F.action == "right"))
