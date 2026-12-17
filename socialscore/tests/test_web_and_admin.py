@@ -524,3 +524,93 @@ def test_dispatcher_is_built_with_settings() -> None:
     ]
     assert len(calls) == 1, "ожидался ровно один Dispatcher(...)"
     assert "settings" in {kw.arg for kw in calls[0].keywords}
+
+
+# ── учёт заблокировавших ───────────────────────────────────────────
+async def test_blocked_counter_is_not_always_zero(session: AsyncSession) -> None:
+    """Счётчик «заблокировали бота» обязан кем-то выставляться.
+
+    Колонка без единого места записи давала бы в сводке вечный ноль —
+    то есть красивое, но выдуманное число.
+    """
+    from socialscore.db.repositories import UserRepository
+
+    users = UserRepository(session)
+    owner = User(telegram_id=1, username="who")
+    session.add(owner)
+    await session.flush()
+
+    assert await users.set_blocked(owner, True) is True
+    assert owner.is_blocked is True
+    # Повторное событие ничего не меняет и сообщает об этом.
+    assert await users.set_blocked(owner, True) is False
+
+    stats = await AdminService(session).collect()
+    assert stats.users_blocked == 1
+
+
+async def test_writing_to_the_bot_clears_the_block_flag(session: AsyncSession) -> None:
+    from socialscore.db.repositories import UserRepository
+
+    users = UserRepository(session)
+    owner = User(telegram_id=42, username="back", is_blocked=True)
+    session.add(owner)
+    await session.flush()
+
+    again, created = await users.get_or_create(42, username="back")
+    assert created is False
+    assert again.is_blocked is False
+
+
+async def test_block_event_is_handled(wired_dispatcher, tmp_path) -> None:
+    """Апдейт my_chat_member из личного чата переключает флаг."""
+    from aiogram.types import Chat, ChatMemberBanned, ChatMemberMember, ChatMemberUpdated
+    from aiogram.types import User as TgUser
+
+    from socialscore.bot.handlers.collectors import user_block_state_changed
+    from socialscore.db.repositories import UserRepository
+    from socialscore.db.session import create_engine, create_session_factory
+
+    engine = create_engine(f"sqlite+aiosqlite:///{tmp_path / 'block.sqlite3'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = create_session_factory(engine)
+
+    tg = TgUser(id=900, is_bot=False, first_name="Ушёл")
+    chat = Chat(id=900, type="private")
+    bot_user = TgUser(id=1, is_bot=True, first_name="SocialScore")
+
+    def event(status: str) -> ChatMemberUpdated:
+        member = (
+            ChatMemberBanned(user=bot_user, until_date=datetime.now(UTC))
+            if status == "kicked"
+            else ChatMemberMember(user=bot_user)
+        )
+        return ChatMemberUpdated(
+            chat=chat,
+            from_user=tg,
+            date=datetime.now(UTC),
+            old_chat_member=ChatMemberMember(user=bot_user),
+            new_chat_member=member,
+        )
+
+    try:
+        async with factory() as db:
+            db.add(User(telegram_id=900, username="left"))
+            await db.commit()
+
+        async with factory() as db:
+            await user_block_state_changed(event("kicked"), db)
+            await db.commit()
+        async with factory() as db:
+            owner = await UserRepository(db).get_by_telegram_id(900)
+            assert owner.is_blocked is True
+
+        async with factory() as db:
+            await user_block_state_changed(event("member"), db)
+            await db.commit()
+        async with factory() as db:
+            owner = await UserRepository(db).get_by_telegram_id(900)
+            assert owner.is_blocked is False
+    finally:
+        await engine.dispose()

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from socialscore.bot.keyboards import MenuCB, SettingsCB
 from socialscore.bot.keyboards.common import confirm_keyboard
+from socialscore.bot.ui.cards import my_data_card
 from socialscore.bot.ui.render import show
 from socialscore.locales import Translator
 from socialscore.services import UserContext, UserService
@@ -58,7 +59,13 @@ async def toggle_notifications(
 
 
 @router.callback_query(SettingsCB.filter(F.action == "data"))
-async def data_card(callback: CallbackQuery, tr: Translator) -> None:
+async def data_card(
+    callback: CallbackQuery,
+    ctx: UserContext,
+    user_service: UserService,
+    tr: Translator,
+) -> None:
+    summary = await user_service.data_summary(ctx.user)
     builder = InlineKeyboardBuilder()
     builder.button(
         text=tr("settings.delete"), callback_data=SettingsCB(action="delete").pack()
@@ -67,7 +74,7 @@ async def data_card(callback: CallbackQuery, tr: Translator) -> None:
         text=tr("common.back"), callback_data=SettingsCB(action="card").pack()
     )
     builder.adjust(1)
-    await show(callback, tr("settings.data_card"), builder.as_markup())
+    await show(callback, my_data_card(summary, tr), builder.as_markup())
 
 
 @router.callback_query(SettingsCB.filter(F.action == "delete"))

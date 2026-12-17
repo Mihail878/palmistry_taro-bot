@@ -504,3 +504,113 @@ async def test_stats_answers_the_owner(stack, monkeypatch) -> None:
     # Пользователь /start уже создан, значит счётчик не нулевой и не выдуман.
     assert "<pre>" in card
     assert "admin." not in card
+
+
+# ── история сравнений ──────────────────────────────────────────────
+async def test_comparison_history_is_reachable(stack) -> None:
+    """Сравнения сохранялись, но показать их было негде — проверяем, что теперь есть."""
+    from socialscore.db.models import Plan, Platform, Subscription, SubscriptionStatus
+    from socialscore.db.repositories import ComparisonRepository, UserRepository
+
+    bot, dp, session, factory = stack
+    await dp.feed_update(bot, user_message("/start"))
+
+    async with factory() as db:
+        user = await UserRepository(db).get_by_telegram_id(USER_ID)
+        db.add(
+            Subscription(
+                user_id=user.id, plan=Plan.PRO, status=SubscriptionStatus.ACTIVE
+            )
+        )
+        left = ConnectedAccount(
+            user_id=user.id,
+            platform=Platform.TELEGRAM,
+            external_id=str(CHANNEL_ID),
+            username="left_one",
+            title="Левый канал",
+        )
+        right = ConnectedAccount(
+            user_id=user.id,
+            platform=Platform.TELEGRAM,
+            external_id=str(CHANNEL_ID - 1),
+            username="right_one",
+            title="Правый канал",
+        )
+        db.add_all([left, right])
+        await db.flush()
+        await ComparisonRepository(db).add(
+            user_id=user.id,
+            left_account_id=left.id,
+            right_account_id=right.id,
+            left_label="Левый канал",
+            right_label="Правый канал",
+            winner_account_id=left.id,
+            result={"winner": "left"},
+        )
+        await db.commit()
+
+    await dp.feed_update(bot, button("cp:log:0:0"))
+    card = session.last_text()
+    assert "Прошлые сравнения" in card
+    assert "Левый канал" in card
+    assert "<pre>" in card
+    assert "compare." not in card
+
+    # Кнопка повтора ведёт на существующее сравнение.
+    markups = [
+        m.reply_markup
+        for m in session.sent
+        if getattr(m, "reply_markup", None) is not None
+    ]
+    data = [b.callback_data for row in markups[-1].inline_keyboard for b in row]
+    assert any(d.startswith("cp:run:") for d in data), data
+
+
+async def test_comparison_history_is_empty_without_comparisons(stack) -> None:
+    from socialscore.db.models import Plan, Subscription, SubscriptionStatus
+    from socialscore.db.repositories import UserRepository
+
+    bot, dp, session, factory = stack
+    await dp.feed_update(bot, user_message("/start"))
+    async with factory() as db:
+        user = await UserRepository(db).get_by_telegram_id(USER_ID)
+        db.add(
+            Subscription(
+                user_id=user.id, plan=Plan.PRO, status=SubscriptionStatus.ACTIVE
+            )
+        )
+        await db.commit()
+
+    await dp.feed_update(bot, button("cp:log:0:0"))
+    assert "ещё ничего не сравнивали" in session.last_text()
+
+
+async def test_my_data_shows_real_rows_not_a_policy_text(stack) -> None:
+    """«Мои данные» должны показывать, что реально лежит в базе."""
+    from socialscore.bot.keyboards import SettingsCB
+    from socialscore.db.models import Platform
+    from socialscore.db.repositories import UserRepository
+
+    bot, dp, session, factory = stack
+    await dp.feed_update(bot, user_message("/start"))
+
+    async with factory() as db:
+        user = await UserRepository(db).get_by_telegram_id(USER_ID)
+        db.add(
+            ConnectedAccount(
+                user_id=user.id,
+                platform=Platform.TELEGRAM,
+                external_id=str(CHANNEL_ID),
+                title="Мой канал",
+            )
+        )
+        await db.commit()
+
+    await dp.feed_update(bot, button(SettingsCB(action="data").pack()))
+    card = session.last_text()
+    assert "Мои данные" in card
+    assert "Подключено каналов" in card
+    assert "<pre>" in card
+    # Обещание про пароли остаётся на месте.
+    assert "не спрашивает пароли" in card
+    assert "data." not in card

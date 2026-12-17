@@ -15,7 +15,11 @@ from socialscore.bot.ui.format import truncate
 from socialscore.core.logging import get_logger
 from socialscore.db.base import utcnow
 from socialscore.db.models import User
-from socialscore.db.repositories import AccountRepository, PostRepository
+from socialscore.db.repositories import (
+    AccountRepository,
+    PostRepository,
+    UserRepository,
+)
 from socialscore.locales import Translator
 
 router = Router(name="collectors")
@@ -132,6 +136,24 @@ async def bot_rights_changed(
                 logger.info(
                     "rights_notice_failed", user_id=account.user_id, error=str(exc)
                 )
+
+
+@router.my_chat_member(F.chat.type == "private")
+async def user_block_state_changed(
+    update: ChatMemberUpdated, session: AsyncSession
+) -> None:
+    """Пользователь заблокировал бота или вернулся.
+
+    Telegram присылает это событие сам. Без него счётчик заблокировавших
+    в служебной сводке всегда показывал бы ноль — то есть врал.
+    """
+    users = UserRepository(session)
+    owner = await users.get_by_telegram_id(update.chat.id)
+    if owner is None:
+        return
+    blocked = update.new_chat_member.status == "kicked"
+    if await users.set_blocked(owner, blocked):
+        logger.info("user_block_state", user_id=owner.id, blocked=blocked)
 
 
 def _post_link(message: Message) -> str | None:

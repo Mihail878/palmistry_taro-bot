@@ -242,8 +242,6 @@ MESSAGES: dict[str, str] = {
     "settings.language_saved": "Language switched to English.",
     "settings.data": "🗄 My data",
     "settings.data_card": (
-        "<b>My data</b>\n"
-        "\n"
         "The bot stores your Telegram ID, name and username, the list of connected channels, their statistics snapshots, the posts it saw as an administrator, and the ratings it computed.\n"
         "\n"
         "The bot does <b>not</b> store or ask for passwords, login codes or 2FA, does not read your chats, and collects nothing about people who never contacted it.\n"
@@ -501,4 +499,24 @@ MESSAGES: dict[str, str] = {
         "Counters only. The bot never shows the owner anyone's name, "
         "post text or channel link."
     ),
+    "compare.log": "🕘 Past comparisons",
+    "compare.log_title": "🕘 <b>Past comparisons</b>",
+    "compare.log_empty": "Nothing compared yet. Pick two channels and the result will be kept here.",
+    "compare.log_hint": "Any comparison can be repeated: the numbers are recalculated for today.",
+    "compare.log_gone": "<i>A channel was disconnected, cannot repeat.</i>",
+    "compare.col_when": "when",
+    "compare.col_pair": "pair",
+    "compare.col_winner": "ahead",
+    "compare.repeat": "↻ {left} / {right}",
+    "compare.draw": "draw",
+    "channels.latest_posts_title": "<b>Latest posts</b>",
+    "channels.latest_posts_note": "No reactions yet, so these are simply the latest posts. Once the channel gets reactions, this becomes the top by reactions.",
+    "settings.data_title": "🗄 <b>My data</b>",
+    "data.channels": "Channels connected",
+    "data.snapshots": "Statistics snapshots",
+    "data.posts": "Posts stored",
+    "data.ratings": "Rating calculations",
+    "data.comparisons": "Comparisons",
+    "data.notifications": "Alerts sent",
+    "data.since": "Records kept since {date}.",
 }

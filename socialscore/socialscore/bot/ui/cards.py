@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from socialscore.bot.ui.format import (
     absent_marker,
     esc,
@@ -29,12 +31,14 @@ from socialscore.core.capabilities import (
     Availability,
     Capability,
 )
+from socialscore.db.models import ComparisonHistory
 from socialscore.locales import Translator
 from socialscore.ratings.engine import RatingResult
 from socialscore.services.admin_service import AdminStats
 from socialscore.services.channel_service import ChannelReport
 from socialscore.services.comparison_service import ComparisonRow
 from socialscore.services.profile_service import ProfileReport
+from socialscore.services.user_service import UserDataSummary
 
 AVAILABILITY_ICONS: dict[Availability, str] = {
     Availability.AVAILABLE: "✅",
@@ -159,10 +163,22 @@ def channel_card(report: ChannelReport, tr: Translator, *, interval_minutes: int
 
 
 def top_posts_card(report: ChannelReport, tr: Translator) -> str:
-    if not report.top_posts:
+    """Лучшие посты, а пока реакций нет — просто последние.
+
+    Пустой экран «ничего нет» при реально существующих постах выглядел бы
+    как поломка, хотя бот всё видит: реакций в канале просто ещё не ставили.
+    """
+    if report.top_posts:
+        posts, title, note = report.top_posts, tr("channels.top_posts_title"), None
+    elif report.latest_posts:
+        posts = report.latest_posts
+        title = tr("channels.latest_posts_title")
+        note = tr("channels.latest_posts_note")
+    else:
         return tr("channels.no_posts_yet")
-    lines = [tr("channels.top_posts_title"), ""]
-    for index, post in enumerate(report.top_posts, start=1):
+
+    lines = [title, ""]
+    for index, post in enumerate(posts, start=1):
         lines.append(
             tr(
                 "channels.post_line",
@@ -172,6 +188,8 @@ def top_posts_card(report: ChannelReport, tr: Translator) -> str:
                 preview=esc(truncate(post.text_preview, 110)) or DASH,
             )
         )
+    if note:
+        lines.extend(["", f"<i>{note}</i>"])
     return "\n".join(lines)
 
 
@@ -399,3 +417,66 @@ def admin_card(stats: AdminStats, tr: Translator) -> str:
         )
     parts.extend(["", f"<i>{tr('admin.privacy')}</i>"])
     return "\n".join(parts)
+
+
+def comparison_log_card(
+    entries: Sequence[ComparisonHistory],
+    tr: Translator,
+    *,
+    name_of: Mapping[int, str] | None = None,
+) -> str:
+    """Список прошлых сравнений.
+
+    Названия берутся из того, что было на момент сравнения: канал могли
+    переименовать или отключить, и подставлять сегодняшнее имя — значит
+    показывать не то, что человек тогда видел.
+    """
+    if not entries:
+        return "\n".join([tr("compare.log_title"), "", tr("compare.log_empty")])
+
+    names = name_of or {}
+    table: list[list[str]] = [
+        [tr("compare.col_when"), tr("compare.col_pair"), tr("compare.col_winner")]
+    ]
+    for entry in entries:
+        pair = f"{truncate(entry.left_label, 14)} / {truncate(entry.right_label, 14)}"
+        if entry.winner_account_id is None:
+            winner = tr("compare.draw")
+        else:
+            winner = names.get(entry.winner_account_id) or (
+                entry.left_label
+                if entry.winner_account_id == entry.left_account_id
+                else entry.right_label
+            )
+        table.append(
+            [
+                fmt_date(entry.created_at, locale=tr.locale),
+                pair,
+                truncate(winner, 14),
+            ]
+        )
+    return "\n".join(
+        [
+            tr("compare.log_title"),
+            "",
+            mono_table(table, align="lll"),
+            f"<i>{tr('compare.log_hint')}</i>",
+        ]
+    )
+
+
+def my_data_card(summary: UserDataSummary, tr: Translator) -> str:
+    """«Мои данные»: не описание политики, а конкретные строки в базе."""
+    rows = [
+        (tr("data.channels"), fmt_int(summary.channels, tr.locale)),
+        (tr("data.snapshots"), fmt_int(summary.snapshots, tr.locale)),
+        (tr("data.posts"), fmt_int(summary.posts, tr.locale)),
+        (tr("data.ratings"), fmt_int(summary.ratings, tr.locale)),
+        (tr("data.comparisons"), fmt_int(summary.comparisons, tr.locale)),
+        (tr("data.notifications"), fmt_int(summary.notifications, tr.locale)),
+    ]
+    lines = [tr("settings.data_title"), "", mono_table(rows, align="lr")]
+    if summary.since is not None:
+        lines.append(tr("data.since", date=fmt_date(summary.since, locale=tr.locale)))
+    lines.extend(["", tr("settings.data_card")])
+    return "\n".join(lines)

@@ -46,6 +46,8 @@ class UserRepository:
             user.last_name = last_name
             if is_premium is not None:
                 user.is_premium = is_premium
+            # Раз от человека пришёл апдейт, бот у него не заблокирован.
+            user.is_blocked = False
         user.last_seen_at = utcnow()
         await self.session.flush()
         return user, created
@@ -57,3 +59,11 @@ class UserRepository:
     async def set_notifications(self, user: User, enabled: bool) -> None:
         user.notifications_enabled = enabled
         await self.session.flush()
+
+    async def set_blocked(self, user: User, blocked: bool) -> bool:
+        """Отмечает, заблокирован ли бот. Возвращает True, если состояние изменилось."""
+        if user.is_blocked == blocked:
+            return False
+        user.is_blocked = blocked
+        await self.session.flush()
+        return True

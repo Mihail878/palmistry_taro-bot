@@ -16,6 +16,7 @@ import contextlib
 from datetime import timedelta
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramForbiddenError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from socialscore.config import Settings
@@ -27,6 +28,7 @@ from socialscore.db.repositories import (
     AccountRepository,
     PostRepository,
     SnapshotRepository,
+    UserRepository,
 )
 from socialscore.db.session import session_scope
 from socialscore.integrations.telegram import TelegramChannelProvider
@@ -150,7 +152,7 @@ class SnapshotCollector:
 
             for user_id, accounts in by_user.items():
                 owner = await session.get(User, user_id)
-                if owner is None or not owner.notifications_enabled:
+                if owner is None or owner.is_blocked or not owner.notifications_enabled:
                     continue
                 context = await users.context(owner)
                 if not context.limits.alerts or context.plan is not Plan.PRO:
@@ -199,7 +201,12 @@ class SnapshotCollector:
                     tr(alert.text_key, **alert.params),
                     parse_mode="HTML",
                 )
-            except Exception as exc:  # noqa: BLE001 - пользователь мог заблокировать бота
+            except TelegramForbiddenError:
+                # Событие о блокировке могло потеряться — отмечаем по факту.
+                await UserRepository(alerts.session).set_blocked(owner, True)
+                logger.info("alert_blocked", user_id=owner.id)
+                break
+            except Exception as exc:  # noqa: BLE001 - сеть, лимиты, что угодно
                 logger.info("alert_send_failed", user_id=owner.id, error=str(exc))
                 continue
             await alerts.log.mark_sent(claimed)

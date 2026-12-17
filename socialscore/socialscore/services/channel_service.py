@@ -55,6 +55,9 @@ class ChannelReport:
     snapshots_count: int
     observed_since: datetime | None
     top_posts: list[Post]
+    latest_posts: list[Post]
+    """Последние посты. Нужны, когда реакций ещё нет: иначе экран
+    «Лучшие посты» был бы пустым и человек решил бы, что бот не работает."""
 
 
 class ChannelService:
@@ -241,6 +244,7 @@ class ChannelService:
             snapshots_count=await self.snapshots.count(account.id),
             observed_since=observed_since,
             top_posts=await self.posts.top_by_reactions(account.id, limit=5),
+            latest_posts=await self.posts.recent(account.id, limit=5),
         )
 
     async def _refresh_account(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -159,6 +160,7 @@ def _report(subscribers: int | None = 12_000, posts: int = 0) -> ChannelReport:
         snapshots_count=1,
         observed_since=datetime.now(UTC) - timedelta(days=1),
         top_posts=[],
+        latest_posts=[],
     )
 
 
@@ -273,3 +275,55 @@ def test_limits_card_lists_every_capability() -> None:
     card = limits_card(TR)
     for key in (*CHANNEL_CAPABILITIES, *PROFILE_CAPABILITIES):
         assert TR(f"cap.{key}") in card
+
+
+# ── «Лучшие посты», когда реакций ещё нет ──────────────────────────
+def _post(message_id: int, *, reactions: int, text: str):
+    from socialscore.db.models import Post
+
+    return Post(
+        id=message_id,
+        account_id=1,
+        message_id=message_id,
+        published_at=datetime.now(UTC) - timedelta(days=message_id),
+        text_preview=text,
+        content_type="text",
+        has_media=False,
+        reactions_total=reactions,
+    )
+
+
+def test_top_posts_fall_back_to_latest_when_no_reactions() -> None:
+    """Пустой экран при существующих постах выглядел бы как поломка."""
+    from socialscore.bot.ui.cards import top_posts_card
+
+    report = dataclasses.replace(
+        _report(), latest_posts=[_post(1, reactions=0, text="Свежий пост")]
+    )
+    card = top_posts_card(report, TR)
+    assert "Последние посты" in card
+    assert "Свежий пост" in card
+    assert "Реакций ещё не было" in card
+    # Ноль реакций — настоящий факт, его показывать можно и нужно.
+    assert "<b>0</b> реакций" in card
+
+
+def test_top_posts_prefer_reactions_when_there_are_any() -> None:
+    from socialscore.bot.ui.cards import top_posts_card
+
+    report = dataclasses.replace(
+        _report(),
+        top_posts=[_post(2, reactions=7, text="Залетело")],
+        latest_posts=[_post(1, reactions=0, text="Свежий пост")],
+    )
+    card = top_posts_card(report, TR)
+    assert "Лучшие посты по реакциям" in card
+    assert "Залетело" in card
+    assert "Свежий пост" not in card
+
+
+def test_no_posts_at_all_says_so_plainly() -> None:
+    from socialscore.bot.ui.cards import top_posts_card
+
+    card = top_posts_card(_report(), TR)
+    assert "ещё не видел ни одного поста" in card

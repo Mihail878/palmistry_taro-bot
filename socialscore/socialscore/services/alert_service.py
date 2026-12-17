@@ -49,7 +49,7 @@ class Alert:
 
 class AlertService:
     def __init__(self, session: AsyncSession, settings: Settings) -> None:
-        self._session = session
+        self.session = session
         self._settings = settings
         self.log = NotificationRepository(session)
         self.snapshots = SnapshotRepository(session)

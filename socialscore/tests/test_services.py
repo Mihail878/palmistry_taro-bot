@@ -300,3 +300,94 @@ async def test_pro_plan_sees_longer_history(
 
     report = await channels.build_report(account, pro_context)
     assert report.growth_30d.absolute.value == 3_000
+
+
+# ── «Мои данные»: реальные счётчики ────────────────────────────────
+async def test_data_summary_counts_only_this_user(session, settings) -> None:
+    """Счётчики в карточке «Мои данные» не должны захватывать чужие строки."""
+    from datetime import UTC, datetime
+
+    from socialscore.db.models import (
+        ChannelSnapshot,
+        ComparisonHistory,
+        ConnectedAccount,
+        Notification,
+        NotificationKind,
+        Platform,
+        Rating,
+        RatingScope,
+        User,
+    )
+    from socialscore.services import UserService
+
+    mine = User(telegram_id=111, username="mine")
+    other = User(telegram_id=222, username="other")
+    session.add_all([mine, other])
+    await session.flush()
+
+    my_channel = ConnectedAccount(
+        user_id=mine.id, platform=Platform.TELEGRAM, external_id="-100111", title="Мой"
+    )
+    their_channel = ConnectedAccount(
+        user_id=other.id, platform=Platform.TELEGRAM, external_id="-100222", title="Чужой"
+    )
+    session.add_all([my_channel, their_channel])
+    await session.flush()
+
+    now = datetime.now(UTC)
+    session.add_all(
+        [
+            ChannelSnapshot(account_id=my_channel.id, taken_at=now, subscribers=10),
+            ChannelSnapshot(account_id=their_channel.id, taken_at=now, subscribers=99),
+            Rating(
+                scope=RatingScope.CHANNEL,
+                platform=Platform.TELEGRAM,
+                subject_id=my_channel.id,
+                account_id=my_channel.id,
+                score=500,
+                tier="advanced",
+            ),
+            Rating(
+                scope=RatingScope.PROFILE,
+                platform=Platform.TELEGRAM,
+                subject_id=mine.telegram_id,
+                score=300,
+                tier="amateur",
+            ),
+            Rating(
+                scope=RatingScope.CHANNEL,
+                platform=Platform.TELEGRAM,
+                subject_id=their_channel.id,
+                account_id=their_channel.id,
+                score=700,
+                tier="pro",
+            ),
+            ComparisonHistory(
+                user_id=mine.id, left_label="А", right_label="Б", result={}
+            ),
+            Notification(user_id=mine.id, kind=NotificationKind.GROWTH_SPIKE),
+            Notification(user_id=other.id, kind=NotificationKind.GROWTH_DROP),
+        ]
+    )
+    await session.flush()
+
+    summary = await UserService(session, settings).data_summary(mine)
+    assert summary.channels == 1
+    assert summary.snapshots == 1
+    assert summary.ratings == 2  # канал + собственный профиль, чужой не считается
+    assert summary.comparisons == 1
+    assert summary.notifications == 1
+    assert summary.since is not None
+
+
+async def test_data_summary_is_all_zeros_for_a_fresh_user(session, settings) -> None:
+    from socialscore.db.models import User
+    from socialscore.services import UserService
+
+    fresh = User(telegram_id=333, username="fresh")
+    session.add(fresh)
+    await session.flush()
+
+    summary = await UserService(session, settings).data_summary(fresh)
+    assert (summary.channels, summary.snapshots, summary.posts) == (0, 0, 0)
+    assert summary.last_notification_at is None
