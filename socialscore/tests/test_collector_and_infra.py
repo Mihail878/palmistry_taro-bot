@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import sqlalchemy as sa
 
 from socialscore.analytics.series import DailyPoint
 from socialscore.charts import (
@@ -22,6 +23,7 @@ from socialscore.core.security import (
 )
 from socialscore.db.models import (
     ConnectedAccount,
+    Notification,
     Plan,
     Platform,
     Subscription,
@@ -340,6 +342,60 @@ async def test_alert_is_not_repeated_on_the_next_pass(
     assert await collector.notify_once(bot) == 1
     assert await collector.notify_once(bot) == 0, "то же событие — второй раз молчим"
     assert len(bot.sent) == 1
+
+
+class _FlakyBot(_RecordingBot):
+    """Падает на первых ``fail_times`` отправках, потом работает."""
+
+    def __init__(self, fail_times: int = 1) -> None:
+        super().__init__()
+        self.left = fail_times
+        self.attempts = 0
+
+    async def send_message(self, chat_id: int, text: str, **kw: object) -> None:
+        self.attempts += 1
+        if self.left > 0:
+            self.left -= 1
+            raise TimeoutError("сеть моргнула")
+        await super().send_message(chat_id, text, **kw)
+
+
+async def test_spike_survives_a_failed_send(session_factory, settings: Settings) -> None:
+    """Сбой сети не должен украсть уведомление на сутки.
+
+    Окно антиповтора — 24 часа. Раньше запись о попытке создавалась до
+    отправки и закрывала повод независимо от того, дошло сообщение или
+    нет: один таймаут означал сутки тишины.
+    """
+    await _seed_pro_user(session_factory)
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    await collector.run_once()
+
+    bot = _FlakyBot(fail_times=1)
+    assert await collector.notify_once(bot) == 0, "отправка упала — ничего не доставлено"
+    assert bot.sent == []
+
+    assert await collector.notify_once(bot) == 1, "следующий проход обязан повторить"
+    assert bot.attempts == 2
+    chat_id, text = bot.sent[0]
+    assert chat_id == 555
+    assert "+2" in text
+
+    assert await collector.notify_once(bot) == 0, "а вот теперь — сутки тишины"
+
+
+async def test_failed_send_leaves_no_phantom_record(
+    session_factory, settings: Settings
+) -> None:
+    """Несостоявшаяся отправка не должна оставлять запись в журнале."""
+    await _seed_pro_user(session_factory)
+    collector = SnapshotCollector(session_factory, FakeChannelProvider(), settings)
+    await collector.run_once()
+    await collector.notify_once(_FlakyBot(fail_times=5))
+
+    async with session_factory() as db:
+        rows = await db.scalars(sa.select(Notification))
+        assert list(rows) == []
 
 
 async def test_free_user_gets_no_alerts(session_factory, settings: Settings) -> None:

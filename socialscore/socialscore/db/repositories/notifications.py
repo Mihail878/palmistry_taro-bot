@@ -49,7 +49,12 @@ class NotificationRepository:
         within_hours: int,
         now: datetime | None = None,
     ) -> bool:
-        """Было ли такое же уведомление за последние ``within_hours`` часов."""
+        """Было ли такое же уведомление **доставлено** за ``within_hours`` часов.
+
+        Считаются только отправленные: запись создаётся до отправки, и
+        если отправка сорвалась, молчать сутки из-за сетевого сбоя
+        нельзя — владелец просто не узнал бы о скачке подписчиков.
+        """
         since = (now or utcnow()) - timedelta(hours=within_hours)
         query = (
             sa.select(sa.func.count())
@@ -58,6 +63,7 @@ class NotificationRepository:
                 Notification.user_id == user_id,
                 Notification.kind == kind,
                 Notification.created_at >= since,
+                Notification.sent_at.is_not(None),
             )
         )
         query = query.where(
@@ -69,6 +75,11 @@ class NotificationRepository:
 
     async def mark_sent(self, notification: Notification) -> None:
         notification.sent_at = utcnow()
+        await self.session.flush()
+
+    async def drop(self, notification: Notification) -> None:
+        """Убрать бронь, которая так и не ушла, чтобы не копить мусор."""
+        await self.session.delete(notification)
         await self.session.flush()
 
     async def recent_for_user(

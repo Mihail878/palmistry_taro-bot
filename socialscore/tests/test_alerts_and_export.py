@@ -155,12 +155,55 @@ async def test_same_alert_is_not_repeated_within_cooldown(
     alert = await service.growth_alert(account, now=NOW)
     assert alert is not None
 
-    assert await service.claim(user.id, alert) is not None
+    log = NotificationRepository(session)
+    claimed = await service.claim(user.id, alert)
+    assert claimed is not None
+    await log.mark_sent(claimed)
     assert await service.claim(user.id, alert) is None, "второе такое же — молча"
 
-    stored = await NotificationRepository(session).recent_for_user(user.id)
+    stored = await log.recent_for_user(user.id)
     assert len(stored) == 1
     assert stored[0].kind is NotificationKind.GROWTH_SPIKE
+
+
+async def test_failed_send_does_not_silence_the_alert_for_a_day(
+    session: AsyncSession, settings: Settings, account: ConnectedAccount, user: User
+) -> None:
+    """Сорвавшаяся отправка не должна съедать повод до конца окна.
+
+    Окно антиповтора — сутки. Если считать попытки, а не доставки, то
+    один сетевой сбой означал бы, что о скачке подписчиков владелец
+    узнает только завтра.
+    """
+    await _snapshots(session, account, [(1, 10_000), (0, 12_000)])
+    service = AlertService(session, settings)
+    alert = await service.growth_alert(account, now=NOW)
+    assert alert is not None
+
+    log = NotificationRepository(session)
+    claimed = await service.claim(user.id, alert)
+    assert claimed is not None
+    await log.drop(claimed)  # отправка упала — бронь снимается
+
+    retry = await service.claim(user.id, alert)
+    assert retry is not None, "следующий проход обязан попробовать ещё раз"
+    await log.mark_sent(retry)
+    # И только теперь повод закрыт на сутки.
+    assert await service.claim(user.id, alert) is None
+    assert len(await log.recent_for_user(user.id)) == 1
+
+
+async def test_unsent_leftover_does_not_count_as_delivered(
+    session: AsyncSession, settings: Settings, account: ConnectedAccount, user: User
+) -> None:
+    """Бронь, пережившая падение процесса, тоже не считается доставкой."""
+    await _snapshots(session, account, [(1, 10_000), (0, 12_000)])
+    service = AlertService(session, settings)
+    alert = await service.growth_alert(account, now=NOW)
+    assert alert is not None
+
+    assert await service.claim(user.id, alert) is not None  # запись осталась без sent_at
+    assert await service.claim(user.id, alert) is not None
 
 
 async def test_different_channels_alert_independently(

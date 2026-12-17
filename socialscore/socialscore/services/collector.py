@@ -203,10 +203,14 @@ class SnapshotCollector:
                 )
             except TelegramForbiddenError:
                 # Событие о блокировке могло потеряться — отмечаем по факту.
+                await alerts.log.drop(claimed)
                 await UserRepository(alerts.session).set_blocked(owner, True)
                 logger.info("alert_blocked", user_id=owner.id)
                 break
             except Exception as exc:  # noqa: BLE001 - сеть, лимиты, что угодно
+                # Бронь снимается, иначе сетевой сбой похоронил бы повод
+                # до конца окна антиповтора — это сутки.
+                await alerts.log.drop(claimed)
                 logger.info("alert_send_failed", user_id=owner.id, error=str(exc))
                 continue
             await alerts.log.mark_sent(claimed)
