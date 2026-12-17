@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from socialscore.core.logging import get_logger
 from socialscore.locales.en import MESSAGES as EN
 from socialscore.locales.ru import MESSAGES as RU
 
@@ -13,6 +14,8 @@ SUPPORTED_LOCALES: tuple[str, ...] = ("ru", "en")
 DEFAULT_LOCALE = "ru"
 
 _CATALOGS: dict[str, dict[str, str]] = {"ru": RU, "en": EN}
+
+logger = get_logger(__name__)
 
 
 def t(key: str, locale: str = DEFAULT_LOCALE, /, **kwargs: object) -> str:
@@ -23,7 +26,11 @@ def t(key: str, locale: str = DEFAULT_LOCALE, /, **kwargs: object) -> str:
         return template
     try:
         return template.format(**kwargs)
-    except (KeyError, IndexError):  # pragma: no cover - защита от кривого шаблона
+    except (KeyError, IndexError) as exc:
+        # Лучше показать шаблон, чем уронить хендлер, но молчать нельзя:
+        # пользователь увидит «{name}» вместо текста. Вызовы с литеральным
+        # ключом проверяет test_every_message_call_fills_its_placeholders.
+        logger.warning("i18n_format_failed", key=key, locale=locale, error=str(exc))
         return template
 
 

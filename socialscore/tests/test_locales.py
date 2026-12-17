@@ -141,3 +141,49 @@ def test_every_key_used_in_code_is_translated() -> None:
     used = _literal_keys_in_sources()
     missing = {key: where for key, where in used.items() if key not in EN}
     assert not missing, missing
+
+
+def test_every_message_call_fills_its_placeholders() -> None:
+    """Вызов с литеральным ключом обязан передать все подстановки.
+
+    Если не передать, Telegram покажет человеку сырое «{name}»: форматер
+    не падает, а возвращает шаблон как есть. Такой текст легко не
+    заметить при ручной проверке, поэтому ищем статически.
+    """
+    import string
+
+    from socialscore.locales.ru import MESSAGES as CATALOG
+
+    def placeholders(template: str) -> set[str]:
+        return {
+            name
+            for _, name, _, _ in string.Formatter().parse(template)
+            if name
+        }
+
+    problems: list[str] = []
+    package = pathlib.Path(__file__).resolve().parent.parent / "socialscore"
+    for path in package.rglob("*.py"):
+        if "__pycache__" in path.parts or path.parent.name == "locales":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+            if name not in {"t", "tr"}:
+                continue
+            first = node.args[0]
+            if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+                continue
+            if first.value not in CATALOG:
+                continue
+            missing = placeholders(CATALOG[first.value]) - {
+                kw.arg for kw in node.keywords if kw.arg
+            }
+            if missing:
+                problems.append(
+                    f"{path.name}:{node.lineno} {first.value} → нет {sorted(missing)}"
+                )
+
+    assert not problems, "\n".join(problems)

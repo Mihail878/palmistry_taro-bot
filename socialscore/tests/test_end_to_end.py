@@ -552,8 +552,8 @@ async def test_comparison_history_is_reachable(stack) -> None:
     await dp.feed_update(bot, button("cp:log:0:0"))
     card = session.last_text()
     assert "Прошлые сравнения" in card
-    assert "Левый канал" in card
-    assert "<pre>" in card
+    # Победитель выделен прямо в паре, отдельной колонки нет.
+    assert "<b>Левый канал</b> / Правый канал" in card
     assert "compare." not in card
 
     # Кнопка повтора ведёт на существующее сравнение.

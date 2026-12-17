@@ -500,9 +500,6 @@ MESSAGES: dict[str, str] = {
     "compare.log_empty": "Вы ещё ничего не сравнивали. Выберите два канала — результат сохранится здесь.",
     "compare.log_hint": "Можно повторить любое сравнение: цифры пересчитаются на сегодня.",
     "compare.log_gone": "<i>Канал отключён, повторить нельзя.</i>",
-    "compare.col_when": "когда",
-    "compare.col_pair": "пара",
-    "compare.col_winner": "впереди",
     "compare.repeat": "↻ {left} / {right}",
     "compare.draw": "ничья",
     "channels.latest_posts_title": "<b>Последние посты</b>",
@@ -515,4 +512,5 @@ MESSAGES: dict[str, str] = {
     "data.comparisons": "Сравнений",
     "data.notifications": "Уведомлений отправлено",
     "data.since": "Записи ведутся с {date}.",
+    "compare.log_line": "{date} · {pair}",
 }

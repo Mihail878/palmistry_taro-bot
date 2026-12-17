@@ -504,9 +504,6 @@ MESSAGES: dict[str, str] = {
     "compare.log_empty": "Nothing compared yet. Pick two channels and the result will be kept here.",
     "compare.log_hint": "Any comparison can be repeated: the numbers are recalculated for today.",
     "compare.log_gone": "<i>A channel was disconnected, cannot repeat.</i>",
-    "compare.col_when": "when",
-    "compare.col_pair": "pair",
-    "compare.col_winner": "ahead",
     "compare.repeat": "↻ {left} / {right}",
     "compare.draw": "draw",
     "channels.latest_posts_title": "<b>Latest posts</b>",
@@ -519,4 +516,5 @@ MESSAGES: dict[str, str] = {
     "data.comparisons": "Comparisons",
     "data.notifications": "Alerts sent",
     "data.since": "Records kept since {date}.",
+    "compare.log_line": "{date} · {pair}",
 }

@@ -177,8 +177,11 @@ def top_posts_card(report: ChannelReport, tr: Translator) -> str:
     else:
         return tr("channels.no_posts_yet")
 
-    lines = [title, ""]
+    lines = [title]
     for index, post in enumerate(posts, start=1):
+        # Пустая строка перед каждым постом: без неё заголовки и курсивные
+        # превью слипаются в сплошную простыню.
+        lines.append("")
         lines.append(
             tr(
                 "channels.post_line",
@@ -412,8 +415,9 @@ def admin_card(stats: AdminStats, tr: Translator) -> str:
     ]
     parts = [tr("admin.title"), "", mono_table(rows, align="lr")]
     if stats.oldest_snapshot_at is not None:
-        parts.extend(
-            ["", tr("admin.since", date=fmt_date(stats.oldest_snapshot_at, locale=tr.locale))]
+        # Без пустой строки: отступ под таблицей Telegram рисует сам.
+        parts.append(
+            tr("admin.since", date=fmt_date(stats.oldest_snapshot_at, locale=tr.locale))
         )
     parts.extend(["", f"<i>{tr('admin.privacy')}</i>"])
     return "\n".join(parts)
@@ -425,44 +429,40 @@ def comparison_log_card(
     *,
     name_of: Mapping[int, str] | None = None,
 ) -> str:
-    """Список прошлых сравнений.
+    """Список прошлых сравнений, по строке на каждое.
 
-    Названия берутся из того, что было на момент сравнения: канал могли
-    переименовать или отключить, и подставлять сегодняшнее имя — значит
-    показывать не то, что человек тогда видел.
+    Таблицей это верстать нельзя: названия каналов длинные, на телефоне
+    третья колонка уезжает за экран. Поэтому победитель выделен жирным
+    прямо в паре — колонка «кто впереди» не нужна.
+
+    Для подключённого канала берётся сегодняшнее название: по этому
+    списку человек выбирает, что повторить, и должен узнавать свои каналы
+    даже после переименования. Для отключённого — то, что было записано
+    тогда: сегодняшнего имени у него уже нет.
     """
     if not entries:
         return "\n".join([tr("compare.log_title"), "", tr("compare.log_empty")])
 
-    names = name_of or {}
-    table: list[list[str]] = [
-        [tr("compare.col_when"), tr("compare.col_pair"), tr("compare.col_winner")]
-    ]
+    known = name_of or {}
+    lines = [tr("compare.log_title"), ""]
     for entry in entries:
-        pair = f"{truncate(entry.left_label, 14)} / {truncate(entry.right_label, 14)}"
-        if entry.winner_account_id is None:
-            winner = tr("compare.draw")
+        left = esc(known.get(entry.left_account_id) or entry.left_label)
+        right = esc(known.get(entry.right_account_id) or entry.right_label)
+        if entry.winner_account_id == entry.left_account_id:
+            pair = f"<b>{left}</b> / {right}"
+        elif entry.winner_account_id == entry.right_account_id:
+            pair = f"{left} / <b>{right}</b>"
         else:
-            winner = names.get(entry.winner_account_id) or (
-                entry.left_label
-                if entry.winner_account_id == entry.left_account_id
-                else entry.right_label
+            pair = f"{left} / {right} · {tr('compare.draw')}"
+        lines.append(
+            tr(
+                "compare.log_line",
+                date=fmt_date(entry.created_at, locale=tr.locale),
+                pair=pair,
             )
-        table.append(
-            [
-                fmt_date(entry.created_at, locale=tr.locale),
-                pair,
-                truncate(winner, 14),
-            ]
         )
-    return "\n".join(
-        [
-            tr("compare.log_title"),
-            "",
-            mono_table(table, align="lll"),
-            f"<i>{tr('compare.log_hint')}</i>",
-        ]
-    )
+    lines.extend(["", f"<i>{tr('compare.log_hint')}</i>"])
+    return "\n".join(lines)
 
 
 def my_data_card(summary: UserDataSummary, tr: Translator) -> str:
