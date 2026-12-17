@@ -488,13 +488,13 @@ MESSAGES: dict[str, str] = {
     "admin.active_24h": "Active in 24h",
     "admin.blocked": "Blocked the bot",
     "admin.channels": "Channels connected",
-    "admin.channels_active": "Of them active",
+    "admin.channels_active": "Still active",
     "admin.snapshots": "Statistics snapshots",
     "admin.snapshots_24h": "Snapshots in 24h",
     "admin.posts": "Posts tracked",
     "admin.pro": "Active PRO",
     "admin.alerts_24h": "Alerts in 24h",
-    "admin.since": "Observations run since {date}.",
+    "admin.since": "Collecting data since {date}.",
     "admin.privacy": (
         "Counters only. The bot never shows the owner anyone's name, "
         "post text or channel link."
