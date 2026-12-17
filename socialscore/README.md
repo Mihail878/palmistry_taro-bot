@@ -264,15 +264,22 @@ docker compose down
 
 ### Если что-то пошло не так
 
-| Что видно | Что это значит |
+| Что видно в логах | Что это значит |
 |---|---|
-| `telegram_unauthorized` в логах | Неверный `BOT_TOKEN` или в нём лишний пробел/перевод строки |
-| `telegram_unreachable` | Нет интернета у контейнера или Telegram заблокирован провайдером |
+| `bot_token_rejected` | Telegram не принял `BOT_TOKEN`. Сверьте значение с тем, что прислал @BotFather |
+| `telegram_unreachable` с `attempt=1 of 5` | Нет сети до `api.telegram.org`. Бот сам попробует ещё четыре раза с нарастающей паузой |
+| `secret_key_missing` | `SECRET_ENCRYPTION_KEY` пуст. Телеграм-часть работает, это предупреждение на будущее |
+| `redis_unavailable` | Redis не поднялся. Бот продолжит работать, храня состояние в памяти процесса |
 | `docker: error during connect` | Docker Desktop не запущен |
-| `port is already allocated` | Порт 5432 или 6379 занят — поменяйте `POSTGRES_PORT` / `REDIS_PORT` в `.env` |
-| Бот молчит на `/start` | Посмотрите `docker compose logs bot`; контейнер мог упасть на миграциях |
+| `port is already allocated` | Порт занят — поменяйте `POSTGRES_PORT` / `REDIS_PORT` / `WEB_PORT` в `.env` |
+| Бот молчит на `/start` | `docker compose logs bot` — контейнер мог упасть на миграциях |
 
 Логи всех частей сразу: `docker compose logs -f`.
+
+Контейнер часто стартует раньше, чем в системе появляется интернет, а
+ноутбук просыпается из сна с мёртвым DNS. Поэтому сетевую ошибку на
+старте бот переживает сам: пять попыток с паузами 1, 2, 4, 8 и 16 секунд.
+Отклонённый токен не повторяется — он не починится сам.
 
 ---
 
@@ -466,6 +473,12 @@ pytest -q
 Миграции проверены на PostgreSQL 16 циклом `upgrade → downgrade → upgrade`;
 тот же цикл гоняет CI на каждый push — см.
 [`.github/workflows/socialscore.yml`](../.github/workflows/socialscore.yml).
+
+Отдельно проверено не кодом, а руками: образ собирается, `docker compose
+up -d` поднимает PostgreSQL, Redis и бота, миграции создают все 11 таблиц,
+графики с кириллицей рисуются внутри контейнера, а в режиме webhook
+`/healthz` отвечает `200`, запрос без секрета — `403`, с секретом — `200`,
+и апдейт доходит до обработчика.
 
 ---
 

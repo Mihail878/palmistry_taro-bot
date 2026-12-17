@@ -614,3 +614,57 @@ async def test_block_event_is_handled(wired_dispatcher, tmp_path) -> None:
             assert owner.is_blocked is False
     finally:
         await engine.dispose()
+
+
+# ── старт при недоступной сети ─────────────────────────────────────
+class _FlakyBot:
+    """Притворяется ботом: первые N вызовов падают по сети, потом успех."""
+
+    def __init__(self, failures: int, *, unauthorized: bool = False) -> None:
+        self.failures = failures
+        self.unauthorized = unauthorized
+        self.calls = 0
+
+    async def get_me(self):
+        from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
+        from aiogram.types import User as TgUser
+
+        self.calls += 1
+        if self.unauthorized:
+            raise TelegramUnauthorizedError(method=None, message="Unauthorized")
+        if self.calls <= self.failures:
+            raise TelegramNetworkError(method=None, message="DNS не отвечает")
+        return TgUser(id=1, is_bot=True, first_name="SocialScore", username="ss_bot")
+
+
+async def test_startup_survives_a_temporary_network_outage(monkeypatch) -> None:
+    """Контейнер часто стартует раньше сети — это не повод падать."""
+    import socialscore.bot.main as bot_main
+
+    monkeypatch.setattr(bot_main.asyncio, "sleep", _no_wait)
+    bot = _FlakyBot(failures=3)
+    assert await bot_main.greet(bot) is not None  # type: ignore[arg-type]
+    assert bot.calls == 4
+
+
+async def test_startup_gives_up_after_the_last_attempt(monkeypatch) -> None:
+    import socialscore.bot.main as bot_main
+
+    monkeypatch.setattr(bot_main.asyncio, "sleep", _no_wait)
+    bot = _FlakyBot(failures=99)
+    assert await bot_main.greet(bot, attempts=3) is None  # type: ignore[arg-type]
+    assert bot.calls == 3
+
+
+async def test_rejected_token_is_not_retried(monkeypatch) -> None:
+    """Неверный токен сам не починится: повторять его — только мусорить в лог."""
+    import socialscore.bot.main as bot_main
+
+    monkeypatch.setattr(bot_main.asyncio, "sleep", _no_wait)
+    bot = _FlakyBot(failures=0, unauthorized=True)
+    assert await bot_main.greet(bot) is None  # type: ignore[arg-type]
+    assert bot.calls == 1
+
+
+async def _no_wait(_seconds: float) -> None:
+    return None

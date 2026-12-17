@@ -154,32 +154,53 @@ async def build_runtime(settings: Settings | None = None) -> Runtime:
     )
 
 
-async def greet(bot: Bot) -> User | None:
+STARTUP_RETRIES = 5
+"""Сколько раз пробуем достучаться до Telegram на старте."""
+
+
+async def greet(bot: Bot, *, attempts: int = STARTUP_RETRIES) -> User | None:
     """Проверить токен и сеть до запуска.
+
+    Сеть на старте — отдельный случай. Контейнер часто поднимается раньше,
+    чем появляется интернет, а ноутбук просыпается из сна с мёртвым DNS:
+    выйти сразу значило бы уйти в цикл перезапусков. Поэтому сетевую
+    ошибку переживаем с нарастающей паузой, а отклонённый токен — нет:
+    его повторять бессмысленно, он не починится сам.
 
     Возвращает ``None``, если запускаться бессмысленно: тогда в логе уже
     лежит понятная причина, а не трейсбек из глубины aiogram.
     """
-    try:
-        me = await bot.get_me()
-    except TelegramUnauthorizedError:
-        logger.error(
-            "bot_token_rejected",
-            hint="Telegram отклонил BOT_TOKEN. Проверьте значение в .env "
-            "или получите новый токен у @BotFather.",
-        )
-        return None
-    except TelegramNetworkError as exc:
-        logger.error(
-            "telegram_unreachable",
-            error=str(exc),
-            hint="Нет сети до api.telegram.org. Проверьте доступ в интернет, "
-            "DNS и настройки прокси.",
-        )
-        return None
+    delay = 1.0
+    for attempt in range(1, max(attempts, 1) + 1):
+        try:
+            me = await bot.get_me()
+        except TelegramUnauthorizedError:
+            logger.error(
+                "bot_token_rejected",
+                hint="Telegram отклонил BOT_TOKEN. Проверьте значение в .env "
+                "или получите новый токен у @BotFather.",
+            )
+            return None
+        except TelegramNetworkError as exc:
+            last = attempt >= attempts
+            report = logger.error if last else logger.warning
+            report(
+                "telegram_unreachable",
+                attempt=attempt,
+                of=attempts,
+                error=str(exc),
+                hint="Нет сети до api.telegram.org. Проверьте доступ в интернет, "
+                "DNS и настройки прокси.",
+            )
+            if last:
+                return None
+            await asyncio.sleep(delay)
+            delay *= 2
+            continue
 
-    logger.info("bot_starting", username=me.username, id=me.id)
-    return me
+        logger.info("bot_starting", username=me.username, id=me.id)
+        return me
+    return None
 
 
 async def run() -> None:
