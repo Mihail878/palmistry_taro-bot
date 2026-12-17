@@ -11,7 +11,7 @@ from aiogram import F, Router
 from aiogram.types import ChatMemberUpdated, Message, MessageReactionCountUpdated
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from socialscore.bot.ui.format import truncate
+from socialscore.bot.ui.format import esc, truncate
 from socialscore.core.logging import get_logger
 from socialscore.db.base import utcnow
 from socialscore.db.models import User
@@ -129,7 +129,7 @@ async def bot_rights_changed(
                 await update.bot.send_message(
                     owner.telegram_id,
                     Translator(owner.locale)(
-                        "channels.rights_lost", title=account.public_name
+                        "channels.rights_lost", title=esc(account.public_name)
                     ),
                 )
             except Exception as exc:  # noqa: BLE001 - пользователь мог заблокировать бота
