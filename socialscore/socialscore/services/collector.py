@@ -198,7 +198,7 @@ class SnapshotCollector:
             try:
                 await bot.send_message(
                     owner.telegram_id,
-                    tr(alert.text_key, **alert.params),
+                    alert.render(tr),
                     parse_mode="HTML",
                 )
             except TelegramForbiddenError:

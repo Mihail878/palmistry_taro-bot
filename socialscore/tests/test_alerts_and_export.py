@@ -35,8 +35,9 @@ from socialscore.db.repositories import (
 )
 from socialscore.exporters import build_channel_csv
 from socialscore.exporters.csv_report import BOM, DELIMITER
+from socialscore.locales import Translator
 from socialscore.payments.plans import PLAN_LIMITS, PlanLimits
-from socialscore.services.alert_service import AlertService
+from socialscore.services.alert_service import Alert, AlertService, Val
 from socialscore.services.channel_service import ChannelService
 
 NOW = datetime(2026, 12, 16, 22, tzinfo=UTC)
@@ -61,7 +62,7 @@ async def test_growth_spike_is_detected(
     alert = await AlertService(session, settings).growth_alert(account, now=NOW)
     assert alert is not None
     assert alert.kind is NotificationKind.GROWTH_SPIKE
-    assert alert.params["delta"] == 2_000
+    assert alert.params["delta"] == Val(2_000, "signed")
     assert alert.payload == {"from": 10_000, "to": 12_000, "percent": 20.0}
 
 
@@ -72,7 +73,7 @@ async def test_growth_drop_is_detected(
     alert = await AlertService(session, settings).growth_alert(account, now=NOW)
     assert alert is not None
     assert alert.kind is NotificationKind.GROWTH_DROP
-    assert alert.params["delta"] == -1_500
+    assert alert.params["delta"] == Val(-1_500, "signed")
 
 
 async def test_quiet_day_produces_no_alert(
@@ -348,3 +349,84 @@ def test_alert_service_module_has_no_todo() -> None:
     for node in bodies:
         statements = [s for s in node.body if not isinstance(s, ast.Expr)]
         assert statements, f"{node.name} — пустая заглушка"
+
+
+# ── вид уведомления ────────────────────────────────────────────────
+# Уведомление — единственное сообщение, которое бот присылает сам,
+# без нажатия кнопки. Поэтому его текст проверяется отдельно: ошибка
+# здесь не видна ни на одном экране, пока не сработает повод.
+def _spike(title: str = "Канал") -> Alert:
+    return Alert(
+        kind=NotificationKind.GROWTH_SPIKE,
+        text_key="alert.growth_spike",
+        params={
+            "title": title,
+            "delta": Val(1_240, "signed"),
+            "percent": Val(7.234_567, "percent"),
+            "subscribers": Val(18_420),
+        },
+    )
+
+
+@pytest.mark.parametrize("locale", ["ru", "en"])
+def test_alert_escapes_the_channel_title(locale: str) -> None:
+    """«&» и «<» в названии канала не должны ломать разметку.
+
+    Telegram отказывается отправить сообщение с неразобранным HTML
+    целиком — владелец просто не получил бы уведомление.
+    """
+    text = _spike("Tom & Jerry <news>").render(Translator(locale))
+    assert "Tom &amp; Jerry &lt;news&gt;" in text
+    assert "<news>" not in text
+    # Разметка самого шаблона при этом остаётся разметкой.
+    assert "<b>" in text
+
+
+def test_alert_numbers_look_like_everywhere_else() -> None:
+    """Разряды, проценты и знак — те же, что в карточках."""
+    text = _spike().render(Translator("ru"))
+    assert "+1\u202f40" not in text  # не «+1 40» вместо «+1 240»
+    assert "+1\u00a0240" in text  # разряды через неразрывный пробел
+    assert "18\u00a0420" in text
+    assert "+7,23\u202f%" in text  # округление и знак процента
+    assert "7.234567" not in text
+
+
+def test_growth_alert_has_exactly_one_sign() -> None:
+    """Знак приходит вместе со значением, а не из шаблона.
+
+    Если вернуть «+» в текст локали, получится «++1 240».
+    """
+    text = _spike().render(Translator("ru"))
+    assert "++" not in text
+    assert text.count("+1") == 1
+
+
+def test_drop_alert_uses_one_kind_of_minus() -> None:
+    """В одной строке не должно быть и «−», и «-»."""
+    alert = Alert(
+        kind=NotificationKind.GROWTH_DROP,
+        text_key="alert.growth_drop",
+        params={
+            "title": "Канал",
+            "delta": Val(-340, "signed"),
+            "percent": Val(-12.5, "percent"),
+            "subscribers": Val(2_380),
+        },
+    )
+    text = alert.render(Translator("ru"))
+    assert "\u2212340" in text
+    assert "\u221212,5" in text
+    assert "-" not in text
+
+
+def test_alert_renders_plain_values_as_is() -> None:
+    """Не всякое число требует разрядов: счёт 0–1000 печатается как есть."""
+    alert = Alert(
+        kind=NotificationKind.RATING_CHANGE,
+        text_key="alert.rating_up",
+        params={"title": "Канал", "score": 1000, "tier": "Legend", "was": "Elite"},
+    )
+    text = alert.render(Translator("ru"))
+    assert "1000" in text
+    assert "1\u00a0000" not in text

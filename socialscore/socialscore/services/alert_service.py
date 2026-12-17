@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from socialscore.config import Settings
+from socialscore.core.format import esc, fmt_int, fmt_percent, fmt_signed
 from socialscore.db.base import utcnow
 from socialscore.db.models import (
     ConnectedAccount,
@@ -33,7 +34,30 @@ from socialscore.db.repositories import (
     RatingRepository,
     SnapshotRepository,
 )
+from socialscore.locales import Translator
 from socialscore.ratings.tiers import tier_for
+
+
+@dataclass(frozen=True, slots=True)
+class Val:
+    """Число вместе со способом его показать.
+
+    Уведомление собирается заранее, а язык получателя известен только
+    в момент отправки. Поэтому в параметры кладётся не готовая строка,
+    а значение и вид оформления: разделители разрядов и знак процента
+    в русском и английском разные.
+    """
+
+    value: float | None
+    kind: str = "int"
+    """``int`` — количество, ``signed`` — изменение, ``percent`` — доля."""
+
+    def render(self, locale: str) -> str:
+        if self.kind == "signed":
+            return fmt_signed(self.value, locale)
+        if self.kind == "percent":
+            return fmt_percent(self.value, locale=locale, signed=True)
+        return fmt_int(self.value, locale)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +69,24 @@ class Alert:
     params: dict[str, object] = field(default_factory=dict)
     account_id: int | None = None
     payload: dict | None = None
+
+    def render(self, tr: Translator) -> str:
+        """Текст уведомления на языке получателя.
+
+        Строки экранируются обязательно: в названии канала может стоять
+        «&» или «<», и неэкранированное оно ломает разбор HTML —
+        Telegram отказывается отправить такое сообщение целиком, то
+        есть владелец просто не получит уведомление.
+        """
+        ready: dict[str, str] = {}
+        for name, value in self.params.items():
+            if isinstance(value, Val):
+                ready[name] = value.render(tr.locale)
+            elif isinstance(value, str):
+                ready[name] = esc(value)
+            else:
+                ready[name] = str(value)
+        return tr(self.text_key, **ready)
 
 
 class AlertService:
@@ -90,9 +132,9 @@ class AlertService:
             text_key="alert.growth_spike" if grew else "alert.growth_drop",
             params={
                 "title": account.public_name,
-                "delta": delta,
-                "percent": percent,
-                "subscribers": latest.subscribers,
+                "delta": Val(delta, "signed"),
+                "percent": Val(percent, "percent"),
+                "subscribers": Val(latest.subscribers),
             },
             account_id=account.id,
             payload={

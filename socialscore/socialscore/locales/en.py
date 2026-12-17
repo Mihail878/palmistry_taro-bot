@@ -288,7 +288,7 @@ MESSAGES: dict[str, str] = {
     # ── alerts ─────────────────────────────────────────────────
     "alert.growth_spike": (
         "📈 <b>{title}</b>\n"
-        "+{delta} subscribers in a day ({percent}). Now {subscribers}."
+        "{delta} subscribers in a day ({percent}). Now {subscribers}."
     ),
     "alert.growth_drop": (
         "📉 <b>{title}</b>\n"
