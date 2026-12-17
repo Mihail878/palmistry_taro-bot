@@ -312,13 +312,31 @@ cd socialscore
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
-cp .env.example .env     # заполнить BOT_TOKEN, доступ к БД, SECRET_ENCRYPTION_KEY
+cp .env.example .env
 alembic upgrade head     # создать схему
 python -m socialscore    # запустить бота
 ```
 
+В `.env.example` адреса записаны так, как их видит Docker Compose —
+по именам сервисов. Без Docker их нужно поменять на свои, иначе
+`alembic` ответит `password authentication failed` или
+`Name or service not known`:
+
+```ini
+BOT_TOKEN=123456789:AA...          # от @BotFather
+SECRET_ENCRYPTION_KEY=...          # как сгенерировать — ниже
+POSTGRES_HOST=localhost            # было postgres
+POSTGRES_PASSWORD=...              # пароль вашего PostgreSQL
+REDIS_HOST=localhost               # было redis
+```
+
 Redis не обязателен: без него анти-флуд и FSM работают в памяти процесса,
-о чём бот пишет в лог при старте.
+о чём бот пишет в лог при старте — `redis_unavailable` и
+`fsm_storage_fallback_memory`. Это предупреждения, а не ошибки.
+
+Если бот не смог стартовать — не принят токен, нет сети до
+`api.telegram.org` — он завершается с кодом `1`. Это важно для systemd:
+с `Restart=on-failure` он поднимет бота заново.
 
 ---
 
@@ -490,7 +508,9 @@ pytest -q
 Два теста следят за честностью обещаний: `test_every_plan_flag_is_enforced_in_code`
 не даёт обещать в карточке PRO то, за чем нет кода, а
 `test_every_setting_is_read_somewhere` — описать в `.env.example` ручку,
-которая ничего не крутит.
+которая ничего не крутит. Обратную ошибку ловит
+`test_documentation_invents_no_settings`: переменная, упомянутая в
+документации, обязана существовать в настройках.
 
 Ещё один разбирает исходники и ищет чужой текст — название канала, имя,
 текст поста, — попавший в сообщение без `esc()`. Такая ошибка не видна

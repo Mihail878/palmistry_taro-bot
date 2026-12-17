@@ -203,8 +203,8 @@ async def greet(bot: Bot, *, attempts: int = STARTUP_RETRIES) -> User | None:
     return None
 
 
-async def run() -> None:
-    """Запуск в режиме long polling."""
+async def run() -> bool:
+    """Запуск в режиме long polling. ``False`` — стартовать не удалось."""
     settings = get_settings()
     setup_logging(settings.log_level, json_output=settings.log_json)
     runtime = await build_runtime(settings)
@@ -212,7 +212,7 @@ async def run() -> None:
 
     try:
         if await greet(bot) is None:
-            return
+            return False
 
         await set_commands(bot)
         runtime.collector.start()
@@ -221,10 +221,21 @@ async def run() -> None:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         await runtime.aclose()
+    return True
 
 
 def main() -> None:
+    """Точка входа long polling.
+
+    Код выхода имеет значение: не сумев стартовать, процесс обязан
+    завершиться ненулевым кодом. Иначе systemd с ``Restart=on-failure``
+    решит, что бот отработал штатно, и после моргнувшей сети просто
+    не поднимет его.
+    """
     try:
-        asyncio.run(run())
+        started = asyncio.run(run())
     except (KeyboardInterrupt, SystemExit):
         logger.info("shutdown_requested")
+        return
+    if not started:
+        raise SystemExit(1)

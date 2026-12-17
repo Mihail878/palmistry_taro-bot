@@ -417,6 +417,40 @@ def test_every_setting_is_read_somewhere() -> None:
     assert not unused, f"настройки объявлены, но нигде не читаются: {unused}"
 
 
+def test_documentation_invents_no_settings() -> None:
+    """Обратная проверка: переменная из документации обязана существовать.
+
+    Опечатка в README стоит читателю вечера: он добросовестно впишет
+    в .env строку, которая ничего не делает, и будет искать ошибку
+    где угодно, только не в инструкции.
+    """
+    import pathlib
+    import re
+
+    project = pathlib.Path(__file__).resolve().parent.parent
+    known = {name.upper() for name in Settings.model_fields}
+    # Переменные самого compose — не настройки бота, а параметры сборки.
+    known |= set(
+        re.findall(
+            r"\$\{([A-Z][A-Z0-9_]*)",
+            (project / "docker-compose.yml").read_text(encoding="utf-8"),
+        )
+    )
+
+    invented: list[str] = []
+    for name in ("README.md", ".env.example", "docs/screens/README.md"):
+        path = project / name
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for var in sorted(set(re.findall(r"^\s*#?\s*([A-Z][A-Z0-9_]{2,})=", text, re.M))):
+            if var not in known:
+                invented.append(f"{name}: {var}")
+    assert not invented, "в документации есть несуществующие переменные: " + "; ".join(
+        invented
+    )
+
+
 # ── ключ шифрования ────────────────────────────────────────────────
 def test_broken_secret_key_fails_loudly() -> None:
     """Кривой ключ должен ронять старт, а не всплывать через три месяца."""
@@ -668,3 +702,40 @@ async def test_rejected_token_is_not_retried(monkeypatch) -> None:
 
 async def _no_wait(_seconds: float) -> None:
     return None
+
+
+# ── код выхода ─────────────────────────────────────────────────────
+def test_failed_start_exits_with_a_nonzero_code(monkeypatch) -> None:
+    """Не сумев стартовать, процесс обязан сказать об этом кодом выхода.
+
+    В режиме long polling нет ни /healthz, ни другого способа сообщить
+    наружу, что бот не работает. Если выйти с нулём, systemd с
+    ``Restart=on-failure`` сочтёт запуск удачным и после моргнувшей
+    сети просто не поднимет бота.
+    """
+    import socialscore.bot.main as bot_main
+
+    async def _never_started() -> bool:
+        return False
+
+    monkeypatch.setattr(bot_main, "run", _never_started)
+    with pytest.raises(SystemExit) as exc:
+        bot_main.main()
+    assert exc.value.code == 1
+
+
+def test_normal_shutdown_exits_with_zero(monkeypatch) -> None:
+    """Ctrl+C и штатная остановка — не авария."""
+    import socialscore.bot.main as bot_main
+
+    async def _worked() -> bool:
+        return True
+
+    monkeypatch.setattr(bot_main, "run", _worked)
+    bot_main.main()  # не бросает SystemExit
+
+    async def _interrupted() -> bool:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bot_main, "run", _interrupted)
+    bot_main.main()
