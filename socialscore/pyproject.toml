@@ -7,6 +7,10 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# Корень проекта в sys.path. Без этого `pytest` не находит пакет, хотя
+# `python -m pytest` находит: он сам кладёт туда текущий каталог. Различие
+# незаметно на своей машине и валит CI, который запускает именно `pytest`.
+pythonpath = ["."]
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.ruff]
